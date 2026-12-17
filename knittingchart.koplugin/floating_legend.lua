@@ -25,7 +25,7 @@ function FloatingLegend:init()
         file = self.file,
         width = max_w,
         height = max_h,
-        scale_factor = 1,
+        scale_factor = 0,
         with_borders = false,
     }
     local close = Button:new{
