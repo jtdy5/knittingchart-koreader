@@ -69,18 +69,30 @@ local function extract_pdf_legend(document, page_number)
     return table.concat(extracted, "\n")
 end
 
-local function make_chart_id(document, position, rect)
+local function make_chart_id(document, position, rect, image)
     local parts = {
         document.file or "book",
         tostring(position.page or 0),
-        tostring(math.floor(position.x or 0)),
-        tostring(math.floor(position.y or 0)),
     }
     if rect then
         table.insert(parts, tostring(math.floor(rect.x0 or rect.x or 0)))
         table.insert(parts, tostring(math.floor(rect.y0 or rect.y or 0)))
         table.insert(parts, tostring(math.floor(rect.x1 or 0)))
         table.insert(parts, tostring(math.floor(rect.y1 or 0)))
+    else
+        local width = image:getWidth()
+        local height = image:getHeight()
+        table.insert(parts, tostring(width) .. "x" .. tostring(height))
+        -- A small image fingerprint keeps separate EPUB chart images on the
+        -- same page from sharing progress, while remaining stable on retaps.
+        for yi = 0, 7 do
+            for xi = 0, 7 do
+                local x = math.floor((width - 1) * xi / 7)
+                local y = math.floor((height - 1) * yi / 7)
+                local gray = image:getPixel(x, y):getColor8().a
+                table.insert(parts, tostring(gray))
+            end
+        end
     end
     return table.concat(parts, "|")
 end
@@ -186,7 +198,7 @@ function BookChartCapture.capture(ui, gesture)
         source_image_disposable = image_disposable,
         detection = detection,
         crop_rect = detection.rect,
-        chart_id = make_chart_id(document, position, native_rect),
+        chart_id = make_chart_id(document, position, native_rect, image),
         suggested_rows = detection.suggested_rows or 20,
         suggested_legend = suggested_legend,
         title_text = get_title(document) .. " — " .. _("Knitting chart"),
