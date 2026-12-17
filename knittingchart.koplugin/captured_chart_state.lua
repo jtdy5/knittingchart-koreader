@@ -33,6 +33,10 @@ local function state_path(chart_id)
     return state_dir() .. "/captured-" .. hash_key(chart_id) .. ".lua"
 end
 
+function CapturedChartState.legendImagePath(chart_id)
+    return state_dir() .. "/legend-" .. hash_key(chart_id) .. ".png"
+end
+
 function CapturedChartState.load(chart_id, suggested_rows, suggested_legend)
     local path = state_path(chart_id)
     if lfs.attributes(path, "mode") ~= "file" then
@@ -41,6 +45,7 @@ function CapturedChartState.load(chart_id, suggested_rows, suggested_legend)
             current_row = 1,
             done_rows = {},
             glossary = suggested_legend or "",
+            legend_image = nil,
         }
     end
 
@@ -50,6 +55,7 @@ function CapturedChartState.load(chart_id, suggested_rows, suggested_legend)
         current_row = settings:readSetting("current_row") or 1,
         done_rows = settings:readSetting("done_rows") or {},
         glossary = settings:readSetting("glossary") or suggested_legend or "",
+        legend_image = settings:readSetting("legend_image"),
     }
     settings:close()
 
@@ -72,6 +78,7 @@ function CapturedChartState.save(chart_id, state)
     settings:saveSetting("current_row", state.current_row)
     settings:saveSetting("done_rows", state.done_rows or {})
     settings:saveSetting("glossary", state.glossary or "")
+    settings:saveSetting("legend_image", state.legend_image)
     settings:flush()
     settings:close()
 end
