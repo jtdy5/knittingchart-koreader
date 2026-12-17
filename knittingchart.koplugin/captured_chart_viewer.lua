@@ -11,6 +11,7 @@ local ButtonDialog = require("ui/widget/buttondialog")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Geom = require("ui/geometry")
 local InputDialog = require("ui/widget/inputdialog")
+local TextViewer = require("ui/widget/textviewer")
 local SpinWidget = require("ui/widget/spinwidget")
 local UIManager = require("ui/uimanager")
 local _ = require("gettext")
@@ -148,7 +149,7 @@ function CapturedChartViewer:replaceToolbar()
             {
                 text = _("Legend"),
                 callback = function()
-                    self:editLegend()
+                    self:viewLegend()
                 end,
             },
             {
@@ -273,6 +274,36 @@ function CapturedChartViewer:editRowCount()
             self:refreshTrackedImage()
         end,
     })
+end
+
+function CapturedChartViewer:viewLegend()
+    local text = self.state.glossary or ""
+    if text == "" then
+        text = _(
+            "No chart legend text was detected automatically. Use Edit glossary to enter the symbols and meanings from the pattern."
+        )
+    end
+
+    local viewer
+    viewer = TextViewer:new{
+        title = _("Chart legend / glossary"),
+        text = text,
+        text_type = "general",
+        alignment = "left",
+        buttons_table = {
+            {
+                {
+                    text = _("Edit glossary"),
+                    callback = function()
+                        UIManager:close(viewer)
+                        self:editLegend()
+                    end,
+                },
+            },
+        },
+        add_default_buttons = true,
+    }
+    UIManager:show(viewer)
 end
 
 function CapturedChartViewer:editLegend()
