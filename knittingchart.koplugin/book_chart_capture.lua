@@ -9,6 +9,7 @@ continuous chart borders in the rendered bitmap.
 local UIManager = require("ui/uimanager")
 local util = require("util")
 local _ = require("gettext")
+local T = require("ffi/util").template
 
 local ChartImageProcessor = require("chart_image_processor")
 local CapturedChartViewer = require("captured_chart_viewer")
