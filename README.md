@@ -25,7 +25,7 @@ You do not need a separate Python converter to capture an embedded chart image.
 - **Borders:** Fine-tune the left, right, top and bottom crop edges, or reset to the automatically detected borders.
 - **Progress:** The current row, total rows and completed-row count are saved separately for each captured chart and restored when you capture the same chart again.
 
-The chart viewer retains KOReader's normal image zoom and pan gestures. Tap **Compact** to reduce the controls to a single slim row; tap **More** to restore the full controls.
+The chart viewer retains KOReader's normal image zoom and pan gestures. Tap **Compact** to reduce the controls to a single slim row; tap **More** to restore the full controls. The compact toolbar keeps scale and rotate controls available because KOReader's base image viewer requires them.
 
 ### Current limitations
 
