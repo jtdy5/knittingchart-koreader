@@ -1,0 +1,442 @@
+--[[--
+Image viewer for charts captured from EPUB/PDF books.
+
+Adds a persistent row tracker, editable legend/glossary, and manual border
+adjustment on top of KOReader's normal image zoom/pan controls.
+]]
+
+local ImageViewer = require("ui/widget/imageviewer")
+local ButtonTable = require("ui/widget/buttontable")
+local ButtonDialog = require("ui/widget/buttondialog")
+local CenterContainer = require("ui/widget/container/centercontainer")
+local Geom = require("ui/geometry")
+local InputDialog = require("ui/widget/inputdialog")
+local SpinWidget = require("ui/widget/spinwidget")
+local UIManager = require("ui/uimanager")
+local _ = require("gettext")
+local T = require("ffi/util").template
+
+local ChartImageProcessor = require("chart_image_processor")
+local CapturedChartState = require("captured_chart_state")
+
+local CapturedChartViewer = ImageViewer:extend{
+    source_image = nil,
+    source_image_disposable = false,
+    crop_rect = nil,
+    automatic_crop_rect = nil,
+    detection = nil,
+    chart_id = nil,
+    suggested_rows = 20,
+    suggested_legend = "",
+    state = nil,
+}
+
+local function copy_rect(rect)
+    return {
+        x = rect.x,
+        y = rect.y,
+        w = rect.w,
+        h = rect.h,
+    }
+end
+
+local function clamp(value, minimum, maximum)
+    return math.max(minimum, math.min(maximum, value))
+end
+
+function CapturedChartViewer:init()
+    self.detection = self.detection or ChartImageProcessor.analyze(self.source_image)
+    self.automatic_crop_rect = copy_rect(self.detection.rect)
+    self.crop_rect = self.crop_rect or copy_rect(self.detection.rect)
+    self.state = CapturedChartState.load(
+        self.chart_id,
+        self.suggested_rows or self.detection.suggested_rows,
+        self.suggested_legend
+    )
+
+    self.image = ChartImageProcessor.render(
+        self.source_image,
+        self.crop_rect,
+        self.state.total_rows,
+        self.state.current_row
+    )
+    self.image_disposable = true
+    -- Keep row and legend controls visible on first open. Tapping the image
+    -- still hides the toolbar temporarily to give more space for zooming.
+    self.buttons_visible = true
+
+    ImageViewer.init(self)
+    self:replaceToolbar()
+    self:update()
+end
+
+function CapturedChartViewer:update()
+    ImageViewer.update(self)
+    self:updateRowStatus()
+end
+
+function CapturedChartViewer:replaceToolbar()
+    if self.button_container then
+        self.button_container:free()
+    end
+
+    local viewer = self
+    local button_width = math.floor((self.width - 2 * self.button_padding) / 3)
+    local function standard_button(id, text, callback)
+        return {
+            id = id,
+            text = text,
+            width = button_width,
+            callback = callback,
+        }
+    end
+
+    local buttons = {
+        {
+            standard_button("scale", self._scale_to_fit and _("Original size") or _("Scale"), function()
+                self.scale_factor = self._scale_to_fit and 1 or 0
+                self._scale_to_fit = not self._scale_to_fit
+                self._center_x_ratio = 0.5
+                self._center_y_ratio = 0.5
+                self:update()
+            end),
+            standard_button("rotate", self.rotated and _("No rotation") or _("Rotate"), function()
+                self.rotated = not self.rotated
+                self:update()
+            end),
+            standard_button("close", _("Close"), function()
+                self:onClose()
+            end),
+        },
+        {
+            {
+                text = _("Previous row"),
+                width = button_width,
+                callback = function()
+                    self:stepRow(-1)
+                end,
+            },
+            {
+                id = "row_status",
+                text = "",
+                width = button_width,
+                enabled = false,
+                callback = function() end,
+            },
+            {
+                text = _("Next row"),
+                width = button_width,
+                callback = function()
+                    self:stepRow(1)
+                end,
+            },
+        },
+        {
+            {
+                id = "row_done",
+                text = _("Mark row done"),
+                width = button_width,
+                callback = function()
+                    self:toggleRowDone()
+                end,
+            },
+            {
+                text = _("Rows"),
+                width = button_width,
+                callback = function()
+                    self:editRowCount()
+                end,
+            },
+            {
+                text = _("Legend"),
+                width = button_width,
+                callback = function()
+                    self:editLegend()
+                end,
+            },
+        },
+        {
+            {
+                text = _("Borders"),
+                width = button_width,
+                callback = function()
+                    self:showBorderMenu()
+                end,
+            },
+        },
+    }
+
+    self.button_table = ButtonTable:new{
+        width = self.width - 2 * self.button_padding,
+        buttons = buttons,
+        zero_sep = true,
+        show_parent = self,
+    }
+    self.button_container = CenterContainer:new{
+        dimen = Geom:new{
+            w = self.width,
+            h = self.button_table:getSize().h,
+        },
+        self.button_table,
+    }
+end
+
+function CapturedChartViewer:doneCount()
+    local count = 0
+    for _, done in pairs(self.state.done_rows or {}) do
+        if done then
+            count = count + 1
+        end
+    end
+    return count
+end
+
+function CapturedChartViewer:updateRowStatus()
+    if not self.button_table then
+        return
+    end
+    local status = self.button_table:getButtonById("row_status")
+    if status then
+        status:setText(
+            T(_("Row %1 / %2 · %3 done"), self.state.current_row,
+                self.state.total_rows, self:doneCount()),
+            status.width
+        )
+    end
+    local done_button = self.button_table:getButtonById("row_done")
+    if done_button then
+        local key = tostring(self.state.current_row)
+        done_button:setText(
+            self.state.done_rows[key] and _("Undo done") or _("Mark row done"),
+            done_button.width
+        )
+    end
+end
+
+function CapturedChartViewer:saveState()
+    CapturedChartState.save(self.chart_id, self.state)
+end
+
+function CapturedChartViewer:refreshTrackedImage()
+    local old_image = self.image
+    self.image = ChartImageProcessor.render(
+        self.source_image,
+        self.crop_rect,
+        self.state.total_rows,
+        self.state.current_row
+    )
+    self:update()
+    if old_image and old_image ~= self.source_image and old_image.free then
+        old_image:free()
+    end
+end
+
+function CapturedChartViewer:stepRow(delta)
+    self.state.current_row = clamp(
+        self.state.current_row + delta,
+        1,
+        self.state.total_rows
+    )
+    self:saveState()
+    self:refreshTrackedImage()
+end
+
+function CapturedChartViewer:toggleRowDone()
+    local key = tostring(self.state.current_row)
+    if self.state.done_rows[key] then
+        self.state.done_rows[key] = nil
+    else
+        self.state.done_rows[key] = true
+        if self.state.current_row < self.state.total_rows then
+            self.state.current_row = self.state.current_row + 1
+        end
+    end
+    self:saveState()
+    self:refreshTrackedImage()
+end
+
+function CapturedChartViewer:editRowCount()
+    UIManager:show(SpinWidget:new{
+        title_text = _("Number of chart rows"),
+        info_text = _("Set the number of rows between the chart's top and bottom borders."),
+        value = self.state.total_rows,
+        value_min = 1,
+        value_max = 500,
+        value_step = 1,
+        value_hold_step = 5,
+        precision = "%d",
+        callback = function(widget)
+            self.state.total_rows = math.max(1, math.floor(widget.value))
+            self.state.current_row = clamp(
+                self.state.current_row, 1, self.state.total_rows
+            )
+            for key in pairs(self.state.done_rows) do
+                if tonumber(key) and tonumber(key) > self.state.total_rows then
+                    self.state.done_rows[key] = nil
+                end
+            end
+            self:saveState()
+            self:refreshTrackedImage()
+        end,
+    })
+end
+
+function CapturedChartViewer:editLegend()
+    local dialog
+    dialog = InputDialog:new{
+        title = _("Chart legend / glossary"),
+        description = _(
+            "Add the symbols and abbreviations from this pattern. Use one entry per line, for example: ○ = yarn over. This glossary is saved with this chart."
+        ),
+        input = self.state.glossary or "",
+        allow_newline = true,
+        fullscreen = true,
+        condensed = true,
+        add_scroll_buttons = true,
+        save_callback = function(content)
+            self.state.glossary = content
+            self:saveState()
+            return true, _("Chart legend saved.")
+        end,
+    }
+    UIManager:show(dialog)
+end
+
+function CapturedChartViewer:showBorderMenu()
+    local dialog
+    local function close_and(callback)
+        UIManager:close(dialog)
+        callback()
+    end
+    local function adjust(edge)
+        close_and(function()
+            self:adjustBorder(edge)
+        end)
+    end
+
+    dialog = ButtonDialog:new{
+        title = _("Adjust chart borders"),
+        buttons = {
+            {
+                {
+                    text = _("Move left edge"),
+                    callback = function()
+                        adjust("left")
+                    end,
+                },
+                {
+                    text = _("Move right edge"),
+                    callback = function()
+                        adjust("right")
+                    end,
+                },
+            },
+            {
+                {
+                    text = _("Move top edge"),
+                    callback = function()
+                        adjust("top")
+                    end,
+                },
+                {
+                    text = _("Move bottom edge"),
+                    callback = function()
+                        adjust("bottom")
+                    end,
+                },
+            },
+            {
+                {
+                    text = _("Reset automatic borders"),
+                    callback = function()
+                        close_and(function()
+                            self.crop_rect = copy_rect(self.automatic_crop_rect)
+                            self:refreshTrackedImage()
+                        end)
+                    end,
+                },
+            },
+        },
+    }
+    UIManager:show(dialog)
+end
+
+function CapturedChartViewer:adjustBorder(edge)
+    local source_width = self.source_image:getWidth()
+    local source_height = self.source_image:getHeight()
+    local is_horizontal = edge == "left" or edge == "right"
+    local dimension = is_horizontal and source_width or source_height
+    local current
+    local title
+
+    if edge == "left" then
+        current = self.crop_rect.x
+        title = _("Left edge position")
+    elseif edge == "right" then
+        current = self.crop_rect.x + self.crop_rect.w
+        title = _("Right edge position")
+    elseif edge == "top" then
+        current = self.crop_rect.y
+        title = _("Top edge position")
+    else
+        current = self.crop_rect.y + self.crop_rect.h
+        title = _("Bottom edge position")
+    end
+
+    local initial_percent = math.floor(current / dimension * 100 + 0.5)
+    UIManager:show(SpinWidget:new{
+        title_text = title,
+        info_text = _("Move the edge as a percentage of the captured panel."),
+        value = clamp(initial_percent, 0, 100),
+        value_min = 0,
+        value_max = 100,
+        value_step = 1,
+        value_hold_step = 5,
+        precision = "%d",
+        unit = "%",
+        callback = function(widget)
+            local point = math.floor(dimension * widget.value / 100 + 0.5)
+            if edge == "left" then
+                point = clamp(point, 0, self.crop_rect.x + self.crop_rect.w - 20)
+                self.crop_rect.w = self.crop_rect.x + self.crop_rect.w - point
+                self.crop_rect.x = point
+            elseif edge == "right" then
+                point = clamp(point, self.crop_rect.x + 20, source_width)
+                self.crop_rect.w = point - self.crop_rect.x
+            elseif edge == "top" then
+                point = clamp(point, 0, self.crop_rect.y + self.crop_rect.h - 20)
+                self.crop_rect.h = self.crop_rect.y + self.crop_rect.h - point
+                self.crop_rect.y = point
+            else
+                point = clamp(point, self.crop_rect.y + 20, source_height)
+                self.crop_rect.h = point - self.crop_rect.y
+            end
+            self:refreshTrackedImage()
+        end,
+    })
+end
+
+function CapturedChartViewer:onCloseWidget()
+    ImageViewer.onCloseWidget(self)
+    if self.source_image and self.source_image_disposable and self.source_image.free then
+        self.source_image:free()
+        self.source_image = nil
+    end
+end
+
+function CapturedChartViewer.open(args)
+    local ok, viewer_or_error = pcall(function()
+        return CapturedChartViewer:new(args)
+    end)
+    if not ok then
+        local InfoMessage = require("ui/widget/infomessage")
+        UIManager:show(InfoMessage:new{
+            text = T(_("Could not open captured knitting chart:\n%1"),
+                tostring(viewer_or_error)),
+        })
+        return
+    end
+    UIManager:show(viewer_or_error)
+end
+
+return CapturedChartViewer
