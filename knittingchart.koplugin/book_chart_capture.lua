@@ -21,14 +21,14 @@ local function get_title(document)
 end
 
 local function extract_pdf_legend(document, page_number)
-    -- PdfDocument exposes native text geometry through getPageTextBoxes().
-    -- Keep getPageText as a compatibility fallback for older engines.
-    local get_text = document.getPageTextBoxes or document.getPageText
-    if not get_text then
+    -- getTextBoxes() is KOReader's normalized API: it returns lines of word
+    -- boxes ({ x0, y0, x1, y1, word }) in native page coordinates. The raw
+    -- getPageTextBoxes() result is a MuPDF text-page object, not this shape.
+    if not document.getTextBoxes then
         return "", nil
     end
 
-    local ok, lines = pcall(get_text, document, page_number)
+    local ok, lines = pcall(document.getTextBoxes, document, page_number)
     if not ok or type(lines) ~= "table" then
         return "", nil
     end
@@ -40,12 +40,12 @@ local function extract_pdf_legend(document, page_number)
         local words = {}
         local box = { x0 = math.huge, y0 = math.huge, x1 = -math.huge, y1 = -math.huge }
         for _, word in ipairs(line) do
-            if type(word) == "table" and word.word then
-                table.insert(words, word.word)
-                local x0 = word.x0 or word.x
-                local y0 = word.y0 or word.y
-                local x1 = word.x1
-                local y1 = word.y1
+            if type(word) == "table" then
+                local value = word.word or word.text
+                if value then
+                    table.insert(words, tostring(value))
+                end
+                local x0, y0, x1, y1 = word.x0, word.y0, word.x1, word.y1
                 if x0 and y0 and x1 and y1 then
                     box.x0 = math.min(box.x0, x0)
                     box.y0 = math.min(box.y0, y0)
@@ -77,7 +77,7 @@ local function extract_pdf_legend(document, page_number)
     end
 
     local extracted = {}
-    local last = math.min(#rendered, heading_index + 24)
+    local last = math.min(#rendered, heading_index + 30)
     local union = { x0 = math.huge, y0 = math.huge, x1 = -math.huge, y1 = -math.huge }
     for i = heading_index, last do
         local text = rendered[i]
@@ -99,19 +99,23 @@ local function extract_pdf_legend(document, page_number)
     end
 
     local legend_rect
-    if union.x0 ~= math.huge and document.getNativePageDimensions then
-        local dimensions_ok, dimensions = pcall(document.getNativePageDimensions, document, page_number)
-        if dimensions_ok and dimensions then
-            local page_width = dimensions.w
-            local page_height = dimensions.h
-            -- Symbol squares are normally printed to the left of their text.
-            -- Include that gutter and a little breathing room around the key.
-            local left = math.max(0, union.x0 - page_width * 0.18)
-            local top = math.max(0, union.y0 - page_height * 0.012)
-            local right = math.min(page_width, union.x1 + page_width * 0.025)
-            local bottom = math.min(page_height, union.y1 + page_height * 0.04)
-            if right > left and bottom > top then
-                legend_rect = { x = left, y = top, w = right - left, h = bottom - top }
+    if union.x0 ~= math.huge and document.getPageBBox then
+        local dimensions_ok, bounds = pcall(document.getPageBBox, document, page_number)
+        if dimensions_ok and bounds then
+            local page_x = bounds.x0 or 0
+            local page_y = bounds.y0 or 0
+            local page_width = (bounds.x1 or 0) - page_x
+            local page_height = (bounds.y1 or 0) - page_y
+            if page_width > 0 and page_height > 0 then
+                -- Symbol squares sit left of the text descriptions. Capture a
+                -- generous left gutter and all rows under the legend heading.
+                local left = math.max(page_x, union.x0 - page_width * 0.22)
+                local top = math.max(page_y, union.y0 - page_height * 0.015)
+                local right = math.min(page_x + page_width, union.x1 + page_width * 0.035)
+                local bottom = math.min(page_y + page_height, union.y1 + page_height * 0.045)
+                if right > left and bottom > top then
+                    legend_rect = { x = left, y = top, w = right - left, h = bottom - top }
+                end
             end
         end
     end
@@ -205,10 +209,13 @@ function BookChartCapture.capture(ui, gesture)
                 local y = rect.y or rect.y0 or 0
                 local w = rect.w or ((rect.x1 or x) - x)
                 local h = rect.h or ((rect.y1 or y) - y)
-                local right = math.min(page_w, x + w + page_w * 0.09)
-                local bottom = math.min(page_h, y + h + page_h * 0.09)
-                local left = math.max(0, x - page_w * 0.015)
-                local top = math.max(0, y - page_h * 0.015)
+                -- Keep just enough of the outside margin for the printed
+                -- row/stitch labels. A 9% page-width extension can reach the
+                -- next chart column on multi-chart PDF pages.
+                local right = math.min(page_w, x + w + page_w * 0.035)
+                local bottom = math.min(page_h, y + h + page_h * 0.04)
+                local left = math.max(0, x - page_w * 0.025)
+                local top = math.max(0, y - page_h * 0.02)
                 rect = { x = left, y = top, w = right - left, h = bottom - top }
             end
         end
