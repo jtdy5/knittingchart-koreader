@@ -201,15 +201,11 @@ function CapturedChartViewer:replaceToolbar()
         end
         return time_text .. battery_text
     end
-    local function open_reader_menu()
-        if self.reader_ui and self.reader_ui.menu
-            and self.reader_ui.menu.onPressMenu then
-            self.reader_ui.menu:onPressMenu()
-        end
-    end
     local status_row = {
         standard_button("chart_status", status_text(), function() end, status_width),
-        standard_button("reader_menu", _("Reader menu"), open_reader_menu, menu_width),
+        standard_button("reader_menu", _("Reader menu"), function()
+            self:openReaderMenu()
+        end, menu_width),
     }
 
     if self.compact_mode then
@@ -310,6 +306,27 @@ function CapturedChartViewer:replaceToolbar()
         },
         self.button_table,
     }
+end
+
+function CapturedChartViewer:openReaderMenu()
+    if self.reader_ui and self.reader_ui.menu
+        and self.reader_ui.menu.onPressMenu then
+        self.reader_ui.menu:onPressMenu()
+        return true
+    end
+    return false
+end
+
+-- A downward swipe starting at the top edge opens KOReader's normal reader
+-- menu as an overlay. Other swipes continue to pan the chart as usual.
+function CapturedChartViewer:onSwipe(_, ges)
+    if ges.direction == "south" and ges.pos
+        and ges.pos.y <= Screen:getHeight() * 0.12 then
+        if self:openReaderMenu() then
+            return true
+        end
+    end
+    return ImageViewer.onSwipe(self, _, ges)
 end
 
 -- ButtonTable callbacks may update/rebuild the image while a tap is still
