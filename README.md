@@ -20,7 +20,7 @@ You do not need a separate Python converter to capture an embedded chart image.
 - **Previous row / Next row:** Move the current-row marker.
 - **Mark row done:** Mark the current row complete and automatically advance to the next row. Tap again on a completed row to undo it.
 - **Rows:** Set the chart's total row count. The plugin suggests a count when it can identify horizontal grid lines.
-- **Manual legend screenshot:** Automatic PDF legend detection has been removed because many stitch symbols are vector drawings rather than searchable text. Navigate to the PDF legend and choose **Capture legend area → Quick Look** from the reader menu. Tap the top-left and bottom-right corners of the complete legend; the selected PDF area, including vector-drawn stitch symbols, opens immediately in a zoomable image viewer. The captured key is also saved for that book and can be shown beside the knitting chart using its **Legend** button.
+- **Manual legend screenshot:** Automatic PDF legend detection has been removed because many stitch symbols are vector drawings rather than searchable text. Navigate to the PDF legend and choose **Capture legend area → Quick Look** from the reader menu. Tap the top-left and bottom-right corners of the complete legend; the selected PDF area, including vector-drawn stitch symbols, opens immediately in a zoomable image viewer. The captured key is also saved for that book and can be shown in a compact draggable window over the knitting chart using its **Legend** button.
 - **Compact:** Hide the title/caption and large toolbar, leaving a slim row with Previous, row status, Next and Legend. Time and battery percentage are shown in a smaller, low-profile status strip with a compact Reader menu shortcut. Swipe down from the top edge to open KOReader's Reader menu over the chart without closing it.
 - **Borders:** Fine-tune the left, right, top and bottom crop edges, or reset to the automatically detected borders.
 - **Progress:** The current row, total rows and completed-row count are saved separately for each captured chart and restored when you capture the same chart again.
@@ -29,7 +29,7 @@ The chart viewer retains KOReader's normal image zoom and pan gestures. Tap **Co
 
 ### Current limitations
 
-- Manual legend capture uses two taps to select a rectangular area on the PDF page. Both corners must be on the same page. This bypasses text extraction and retains vector-drawn stitch symbols. The image is saved per book and reused in the chart viewer's side-by-side **Legend** view.
+- Manual legend capture uses two taps to select a rectangular area on the PDF page. Both corners must be on the same page. This bypasses text extraction and retains vector-drawn stitch symbols. The image is saved per book and reused in the chart viewer's small draggable floating **Legend** window.
 - PDF capture uses KOReader's panel detection first. The border detector then looks for long, continuous horizontal and vertical lines. It works best with charts that have a clear rectangular grid.
 - When the outer border cannot be identified confidently, the full panel is kept and the **Borders** controls let you adjust the crop manually.
 - Row count is suggested from visible horizontal grid lines, but you can always correct it with **Rows**. The plugin does not yet recognize every stitch symbol or infer row counts from arbitrary chart designs.
