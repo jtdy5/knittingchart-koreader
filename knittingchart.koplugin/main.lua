@@ -76,30 +76,23 @@ function KnittingChart:addToMainMenu(menu_items)
     local extension = self.ui and self.ui.document
         and util.getFileNameSuffix(self.ui.document.file):lower() or ""
     local supported = extension == "pdf" or extension == "epub" or extension == "epub3"
-    local text = self.capture_mode
-        and _("Cancel chart capture")
-        or _("Capture chart from this page")
-
     menu_items.knittingchart = {
-        text = _("Knitting chart"),
-        sub_item_table = {
-            {
-                text = text,
-                enabled_func = function()
-                    return supported
-                end,
-                callback = function()
-                    if self.capture_mode then
-                        self.capture_mode = false
-                        UIManager:show(InfoMessage:new{
-                            text = _("Chart capture cancelled."),
-                        })
-                    else
-                        self:startCapture()
-                    end
-                end,
-            },
-        },
+        text = self.capture_mode
+            and _("Cancel knitting chart capture")
+            or _("Capture knitting chart from this page"),
+        enabled_func = function()
+            return supported
+        end,
+        callback = function()
+            if self.capture_mode then
+                self.capture_mode = false
+                UIManager:show(InfoMessage:new{
+                    text = _("Chart capture cancelled."),
+                })
+            else
+                self:startCapture()
+            end
+        end,
     }
 end
 
