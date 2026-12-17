@@ -15,6 +15,16 @@ local CapturedChartViewer = require("captured_chart_viewer")
 
 local BookChartCapture = {}
 
+local function document_legend_setting_key(document)
+    local value = document.file or "book"
+    local hash = 5381
+    for i = 1, #value do
+        hash = (hash * 33 + value:byte(i)) % 4294967296
+    end
+    return "knittingchart_legend_" .. string.format("%08x", hash)
+end
+
+
 local function get_title(document)
     local filename = document.file and document.file:match("([^/]+)$")
     return filename or _("Knitting chart")
@@ -93,11 +103,32 @@ function BookChartCapture.openManualLegendScreenshot(ui, first, second)
         return nil, _("KOReader could not render the selected legend area.")
     end
 
+    local screenshot_dir = ui.screenshot and ui.screenshot:getScreenshotDir()
+    if not screenshot_dir then
+        return nil, _("KOReader's screenshot folder is unavailable.")
+    end
+    util.makePath(screenshot_dir)
+    local filename = os.date(screenshot_dir
+        .. "/KnittingLegend_%Y-%m-%d_%H%M%S.png")
+    local save_ok, save_err = pcall(image.writePNG, image, filename)
+    if not save_ok then
+        return nil, T(_("Could not save the selected legend image: %1"),
+            tostring(save_err))
+    end
+    local saved = io.open(filename, "rb")
+    if not saved then
+        return nil, _("The legend image was not saved. Please try selecting a slightly smaller area.")
+    end
+    saved:close()
+    G_reader_settings:saveSetting(
+        document_legend_setting_key(document),
+        filename
+    )
+
     local ImageViewer = require("ui/widget/imageviewer")
     local viewer_ok, viewer = pcall(function()
         return ImageViewer:new{
-            image = image,
-            image_disposable = false, -- KOReader owns this cached page tile.
+            file = filename,
             modal = true,
             fullscreen = true,
             with_title_bar = true,
@@ -134,7 +165,9 @@ function BookChartCapture.capture(ui, gesture)
     local image_disposable = true
     local native_rect
     local suggested_legend = ""
-    local legend_image_path
+    local legend_image_path = G_reader_settings:readSetting(
+        document_legend_setting_key(document)
+    )
 
     if document.is_pdf then
         if not ui.paging then
