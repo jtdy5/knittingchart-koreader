@@ -7,10 +7,13 @@ local _ = require("gettext")
 local T = require("ffi/util").template
 
 local ChartLoader = require("chart_loader")
+local BookChartCapture = require("book_chart_capture")
 
 local KnittingChart = WidgetContainer:extend{
     name = "knittingchart",
     fullname = _("Knitting chart"),
+    capture_mode = false,
+    capture_zone_registered = false,
 }
 
 function KnittingChart:init()
@@ -29,6 +32,109 @@ function KnittingChart:init()
         providers["kchart"] = self.name
         G_reader_settings:saveSetting("provider", providers)
     end
+end
+
+function KnittingChart:onReaderReady()
+    if not self.ui or not self.ui.menu then
+        return
+    end
+    self.ui.menu:registerToMainMenu(self)
+
+    if not self.capture_zone_registered then
+        self.ui:registerTouchZones({
+            {
+                id = "knittingchart_book_capture",
+                ges = "tap",
+                screen_zone = {
+                    ratio_x = 0,
+                    ratio_y = 0,
+                    ratio_w = 1,
+                    ratio_h = 1,
+                },
+                handler = function(ges)
+                    return self:onCaptureTap(ges)
+                end,
+            },
+        })
+        self.capture_zone_registered = true
+    end
+end
+
+function KnittingChart:addToMainMenu(menu_items)
+    local extension = self.ui and self.ui.document
+        and util.getFileNameSuffix(self.ui.document.file):lower() or ""
+    local supported = extension == "pdf" or extension == "epub" or extension == "epub3"
+    local text = self.capture_mode
+        and _("Cancel chart capture")
+        or _("Capture chart from this page")
+
+    menu_items.knittingchart = {
+        text = _("Knitting chart"),
+        sub_item_table = {
+            {
+                text = text,
+                enabled_func = function()
+                    return supported
+                end,
+                callback = function()
+                    if self.capture_mode then
+                        self.capture_mode = false
+                        UIManager:show(InfoMessage:new{
+                            text = _("Chart capture cancelled."),
+                        })
+                    else
+                        self:startCapture()
+                    end
+                end,
+            },
+        },
+    }
+end
+
+function KnittingChart:startCapture()
+    if not self.ui or not self.ui.document then
+        return
+    end
+
+    local extension = util.getFileNameSuffix(self.ui.document.file):lower()
+    if extension ~= "pdf" and extension ~= "epub" and extension ~= "epub3" then
+        UIManager:show(InfoMessage:new{
+            text = _("Open an EPUB or PDF book to capture a knitting chart."),
+        })
+        return
+    end
+
+    self.capture_mode = true
+    local instructions
+    if self.ui.document.is_pdf then
+        instructions = _(
+            "Chart capture is ready. Tap inside the knitting chart on this PDF page. KOReader will try to isolate its panel. If the chart cannot be isolated, move to another page or try a different point."
+        )
+    else
+        instructions = _(
+            "Chart capture is ready. Tap directly on the knitting chart image in this EPUB."
+        )
+    end
+    UIManager:show(InfoMessage:new{
+        text = instructions .. "\n\n" .. _("Open the Knitting chart menu again to cancel."),
+    })
+end
+
+function KnittingChart:onCaptureTap(gesture)
+    if not self.capture_mode then
+        return false
+    end
+
+    local ok, err = BookChartCapture.capture(self.ui, gesture)
+    if ok then
+        self.capture_mode = false
+        return true
+    end
+
+    UIManager:show(InfoMessage:new{
+        text = T(_("Could not capture chart:\n%1"), err or _("Unknown error")),
+    })
+    return true
 end
 
 function KnittingChart:isFileTypeSupported(file)
