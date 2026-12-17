@@ -15,19 +15,21 @@ You do not need a separate Python converter to capture an embedded chart image.
 
 ### Captured chart controls
 
-- **Active row:** The current row is outlined on the chart. Row 1 starts at the bottom, as in conventional knitting charts.
+- **Active row:** The current row is marked with a stronger outline on the chart. Row 1 starts at the bottom, as in conventional knitting charts.
+- **Keep chart labels:** Automatic cropping leaves extra margin around the grid to preserve the stitch numbers and row numbers printed outside it.
 - **Previous row / Next row:** Move the current-row marker.
 - **Mark row done:** Mark the current row complete and automatically advance to the next row. Tap again on a completed row to undo it.
 - **Rows:** Set the chart's total row count. The plugin suggests a count when it can identify horizontal grid lines.
-- **Legend:** View and edit a saved chart-specific glossary. For PDFs, the plugin tries to prefill it when the page text contains a heading such as “Legend”, “Symbols” or “Key”.
+- **Legend:** View and edit a saved chart-specific text glossary. For PDFs, the plugin tries to prefill it when the page text contains a heading such as “Legend”, “Symbols” or “Key”.
+- **Compact:** Hide the title/caption and large toolbar, leaving a slim row with Previous, row status, Next and Legend.
 - **Borders:** Fine-tune the left, right, top and bottom crop edges, or reset to the automatically detected borders.
 - **Progress:** The current row, total rows and completed-row count are saved separately for each captured chart and restored when you capture the same chart again.
 
-The chart viewer retains KOReader's normal image zoom and pan gestures. Tap the chart to temporarily hide or show the toolbar.
+The chart viewer retains KOReader's normal image zoom and pan gestures. Tap **Compact** to reduce the controls to a single slim row; tap **More** to restore the full controls.
 
 ### Current limitations
 
-- EPUB capture works with embedded raster images. It does not yet convert chart symbols drawn as ordinary text or vector artwork.
+- The glossary currently stores text only. Symbol boxes embedded as pictures are not yet extracted into the glossary; the chart itself remains visible in the captured chart image.
 - PDF capture uses KOReader's panel detection first. The border detector then looks for long, continuous horizontal and vertical lines. It works best with charts that have a clear rectangular grid.
 - When the outer border cannot be identified confidently, the full panel is kept and the **Borders** controls let you adjust the crop manually.
 - Row count is suggested from visible horizontal grid lines, but you can always correct it with **Rows**. The plugin does not yet recognize every stitch symbol or infer row counts from arbitrary chart designs.
