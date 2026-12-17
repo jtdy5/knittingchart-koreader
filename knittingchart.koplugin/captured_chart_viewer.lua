@@ -176,18 +176,22 @@ function CapturedChartViewer:replaceToolbar()
 
     local viewer = self
     local button_width
-    local function standard_button(id, text, callback, width)
+    local function standard_button(id, text, callback, width, font_size, height)
         return {
             id = id,
             text = text,
             width = width or button_width,
+            font_size = font_size,
+            height = height,
             callback = callback,
         }
     end
 
     local buttons
-    local status_width = math.floor((self.width - 2 * self.button_padding) * 0.72)
-    local menu_width = math.floor((self.width - 2 * self.button_padding) * 0.28)
+    local status_width = math.floor((self.width - 2 * self.button_padding) * 0.78)
+    local menu_width = math.floor((self.width - 2 * self.button_padding) * 0.22)
+    local status_font = 12
+    local status_height = Screen:scaleBySize(22)
     local function status_text()
         local time_text = os.date("%H:%M")
         local battery_text = ""
@@ -202,10 +206,11 @@ function CapturedChartViewer:replaceToolbar()
         return time_text .. battery_text
     end
     local status_row = {
-        standard_button("chart_status", status_text(), function() end, status_width),
-        standard_button("reader_menu", _("Reader menu"), function()
+        standard_button("chart_status", status_text(), function() end,
+            status_width, status_font, status_height),
+        standard_button("reader_menu", _("Menu"), function()
             self:openReaderMenu()
-        end, menu_width),
+        end, menu_width, status_font, status_height),
     }
 
     if self.compact_mode then
