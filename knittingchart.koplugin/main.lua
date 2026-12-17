@@ -17,6 +17,8 @@ local KnittingChart = WidgetContainer:extend{
     fullname = _("Knitting chart"),
     capture_mode = false,
     capture_zone_registered = false,
+    legend_screenshot_mode = false,
+    legend_screenshot_first = nil,
 }
 
 function KnittingChart:init()
@@ -74,51 +76,57 @@ function KnittingChart:onReaderReady()
     self.capture_zone_registered = true
 end
 
-function KnittingChart:capturePageScreenshot()
-    if not self.ui or not self.ui.document then
-        return
-    end
-
-    local screenshot_dir = self.ui.screenshot
-        and self.ui.screenshot:getScreenshotDir()
-    if not screenshot_dir then
+function KnittingChart:startLegendScreenshot()
+    if not self.ui or not self.ui.document or not self.ui.document.is_pdf then
         UIManager:show(InfoMessage:new{
-            text = _("KOReader's screenshot folder is unavailable."),
+            text = _("Open a PDF page containing the chart legend first."),
         })
         return
     end
-    util.makePath(screenshot_dir)
-    local filename = os.date(screenshot_dir
-        .. "/KnittingKey_%Y-%m-%d_%H%M%S.png")
+    if not self.ui.document.drawPagePart or not self.ui.view
+        or not self.ui.view.screenToPageTransform then
+        UIManager:show(InfoMessage:new{
+            text = _("This PDF view cannot capture a selected page area."),
+        })
+        return
+    end
+    self.capture_mode = false
+    self.legend_screenshot_mode = true
+    self.legend_screenshot_first = nil
+    UIManager:show(InfoMessage:new{
+        text = _("Capture the complete chart key manually. Tap the top-left corner of the legend, then tap its bottom-right corner. The selected area will open immediately in Quick Look."),
+    })
+end
 
-    -- Capture the currently displayed reader screen, then open that exact
-    -- image immediately in an ImageViewer (KOReader's Quick Look equivalent).
-    local ok, err = pcall(Screen.shot, Screen, filename)
+function KnittingChart:onLegendScreenshotTap(gesture)
+    local position = self.ui.view:screenToPageTransform(gesture.pos)
+    if not position then
+        UIManager:show(InfoMessage:new{
+            text = _("Tap inside the PDF page."),
+        })
+        return true
+    end
+
+    if not self.legend_screenshot_first then
+        self.legend_screenshot_first = position
+        UIManager:show(InfoMessage:new{
+            text = _("Top-left corner saved. Now tap the bottom-right corner of the complete legend."),
+        })
+        return true
+    end
+
+    local first = self.legend_screenshot_first
+    self.legend_screenshot_first = nil
+    self.legend_screenshot_mode = false
+    local ok, err = BookChartCapture.openManualLegendScreenshot(
+        self.ui, first, position
+    )
     if not ok then
         UIManager:show(InfoMessage:new{
-            text = T(_("Could not take screenshot: %1"), tostring(err)),
+            text = T(_("Could not capture legend area:\n%1"), err or _("Unknown error")),
         })
-        return
     end
-
-    local viewer_ok, viewer = pcall(function()
-        return ImageViewer:new{
-            file = filename,
-            modal = true,
-            with_title_bar = true,
-            title_text = _("Captured page screenshot"),
-            buttons_visible = true,
-            fullscreen = true,
-        }
-    end)
-    if not viewer_ok then
-        UIManager:show(InfoMessage:new{
-            text = T(_("Screenshot saved, but Quick Look could not open it: %1"),
-                tostring(viewer)),
-        })
-        return
-    end
-    UIManager:show(viewer)
+    return true
 end
 
 function KnittingChart:addToMainMenu(menu_items)
@@ -150,10 +158,10 @@ function KnittingChart:addToMainMenu(menu_items)
     }
 
     local function screenshot_callback()
-        self:capturePageScreenshot()
+        self:startLegendScreenshot()
     end
     menu_items.knittingchart_screenshot = {
-        text = _("Screenshot page → Quick Look"),
+        text = _("Capture legend area → Quick Look"),
         enabled_func = function()
             return self.ui and self.ui.document ~= nil
         end,
@@ -172,7 +180,7 @@ function KnittingChart:addToMainMenu(menu_items)
             callback = capture_callback,
         })
         table.insert(document_settings.sub_item_table, 2, {
-            text = _("Screenshot page → Quick Look"),
+            text = _("Capture legend area → Quick Look"),
             enabled_func = function()
                 return self.ui and self.ui.document ~= nil
             end,
@@ -218,6 +226,9 @@ function KnittingChart:startCapture()
 end
 
 function KnittingChart:onCaptureTap(gesture)
+    if self.legend_screenshot_mode then
+        return self:onLegendScreenshotTap(gesture)
+    end
     if not self.capture_mode then
         return false
     end
