@@ -20,7 +20,7 @@ You do not need a separate Python converter to capture an embedded chart image.
 - **Previous row / Next row:** Move the current-row marker.
 - **Mark row done:** Mark the current row complete and automatically advance to the next row. Tap again on a completed row to undo it.
 - **Rows:** Set the chart's total row count. The plugin suggests a count when it can identify horizontal grid lines.
-- **Legend:** View and edit a saved chart-specific text glossary. For PDFs, the plugin tries to prefill it when the page text contains a heading such as “Legend”, “Symbols” or “Key”.
+- **Legend:** View the captured PDF symbol key as an image, preserving the stitch-symbol boxes and their meanings. The plugin looks for a heading such as “Legend”, “Symbols” or “Key”, then saves a crop of the key (including the symbol column) for later viewing. The editable text glossary remains available when the PDF has searchable text.
 - **Compact:** Hide the title/caption and large toolbar, leaving a slim row with Previous, row status, Next and Legend.
 - **Borders:** Fine-tune the left, right, top and bottom crop edges, or reset to the automatically detected borders.
 - **Progress:** The current row, total rows and completed-row count are saved separately for each captured chart and restored when you capture the same chart again.
@@ -29,7 +29,7 @@ The chart viewer retains KOReader's normal image zoom and pan gestures. Tap **Co
 
 ### Current limitations
 
-- The glossary currently stores text only. Symbol boxes embedded as pictures are not yet extracted into the glossary; the chart itself remains visible in the captured chart image.
+- Picture-based glossary capture currently applies to PDF pages with searchable legend headings and word-position data. If a PDF has no usable text layer or no recognizable heading, the image key may not be detected; the text glossary can still be edited manually.
 - PDF capture uses KOReader's panel detection first. The border detector then looks for long, continuous horizontal and vertical lines. It works best with charts that have a clear rectangular grid.
 - When the outer border cannot be identified confidently, the full panel is kept and the **Borders** controls let you adjust the crop manually.
 - Row count is suggested from visible horizontal grid lines, but you can always correct it with **Rows**. The plugin does not yet recognize every stitch symbol or infer row counts from arbitrary chart designs.
