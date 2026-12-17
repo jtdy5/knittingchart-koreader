@@ -6,6 +6,7 @@ adjustment on top of KOReader's normal image zoom/pan controls.
 ]]
 
 local ImageViewer = require("ui/widget/imageviewer")
+local Blitbuffer = require("ffi/blitbuffer")
 local ButtonTable = require("ui/widget/buttontable")
 local ButtonDialog = require("ui/widget/buttondialog")
 local CenterContainer = require("ui/widget/container/centercontainer")
@@ -42,6 +43,78 @@ local function copy_rect(rect)
     }
 end
 
+-- Build one image containing the chart and its captured symbol legend. This
+-- lets KOReader keep one zoom/pan surface, so both panes remain together while
+-- knitting. The original PNG is kept on disk; only this display buffer is
+-- temporary.
+local function composeChartAndLegend(chart_image, legend_path)
+    if not legend_path then
+        return chart_image
+    end
+    local lfs = require("libs/libkoreader-lfs")
+    if lfs.attributes(legend_path, "mode") ~= "file" then
+        return chart_image
+    end
+
+    local RenderImage = require("ui/renderimage")
+    local ok, legend_image = pcall(RenderImage.renderImageFile, RenderImage, legend_path, false)
+    if not ok or not legend_image then
+        return chart_image
+    end
+
+    local chart_width = chart_image:getWidth()
+    local chart_height = chart_image:getHeight()
+    local legend_width = legend_image:getWidth()
+    local legend_height = legend_image:getHeight()
+    if chart_width < 1 or chart_height < 1 or legend_width < 1 or legend_height < 1 then
+        if legend_image.free then legend_image:free() end
+        return chart_image
+    end
+
+    -- Reserve a substantial side panel, but keep the knitting chart larger.
+    -- The complete composite is zoomable/pannable with ImageViewer.
+    local max_legend_width = math.max(120, math.floor(chart_width * 0.78))
+    local max_legend_height = math.max(120, math.floor(chart_height * 0.94))
+    local factor = math.min(
+        max_legend_width / legend_width,
+        max_legend_height / legend_height,
+        1
+    )
+
+    local panel = legend_image
+    local scaled_panel = nil
+    if factor < 1 then
+        local scaled_width = math.max(1, math.floor(legend_width * factor + 0.5))
+        local scaled_height = math.max(1, math.floor(legend_height * factor + 0.5))
+        local scale_ok, scaled = pcall(legend_image.scale, legend_image, scaled_width, scaled_height)
+        if scale_ok and scaled then
+            panel = scaled
+            scaled_panel = scaled
+        end
+    end
+
+    local gap = math.max(12, math.floor(chart_width * 0.025))
+    local total_width = chart_width + gap + panel:getWidth()
+    local total_height = math.max(chart_height, panel:getHeight())
+    local composite = Blitbuffer.new(total_width, total_height, chart_image:getType())
+    composite:paintRect(0, 0, total_width, total_height, Blitbuffer.COLOR_WHITE)
+    composite:blitFrom(
+        chart_image,
+        0, math.floor((total_height - chart_height) / 2),
+        0, 0, chart_width, chart_height
+    )
+    composite:paintRect(chart_width, 0, gap, total_height, Blitbuffer.COLOR_WHITE)
+    composite:blitFrom(
+        panel,
+        chart_width + gap, math.floor((total_height - panel:getHeight()) / 2),
+        0, 0, panel:getWidth(), panel:getHeight()
+    )
+
+    if scaled_panel and scaled_panel.free then scaled_panel:free() end
+    if legend_image.free then legend_image:free() end
+    return composite
+end
+
 local function clamp(value, minimum, maximum)
     return math.max(minimum, math.min(maximum, value))
 end
@@ -60,12 +133,8 @@ function CapturedChartViewer:init()
         CapturedChartState.save(self.chart_id, self.state)
     end
 
-    self.image = ChartImageProcessor.render(
-        self.source_image,
-        self.crop_rect,
-        self.state.total_rows,
-        self.state.current_row
-    )
+    self.legend_visible = false
+    self.image = self:renderTrackedImage()
     self.image_disposable = true
     -- Keep row and legend controls visible on first open. Tapping the image
     -- still hides the toolbar temporarily to give more space for zooming.
@@ -77,7 +146,20 @@ function CapturedChartViewer:init()
 end
 
 function CapturedChartViewer:update()
+    -- KOReader's base ImageViewer:update() requires button ids "scale" and
+    -- "rotate" whenever bottom buttons are visible. Both custom toolbars
+    -- normally provide them; hide the toolbar for this refresh if a future
+    -- toolbar change accidentally omits either required control.
+    local show_buttons = self.buttons_visible
+    if show_buttons and self.button_table then
+        local scale_button = self.button_table:getButtonById("scale")
+        local rotate_button = self.button_table:getButtonById("rotate")
+        if not scale_button or not rotate_button then
+            self.buttons_visible = false
+        end
+    end
     ImageViewer.update(self)
+    self.buttons_visible = show_buttons
     self:updateRowStatus()
 end
 
@@ -225,6 +307,16 @@ function CapturedChartViewer:updateRowStatus()
         end
         status:setText(label, status.width)
     end
+    local legend_button = self.button_table:getButtonById("legend")
+    if legend_button then
+        local legend_label
+        if self.compact_mode then
+            legend_label = self.legend_visible and _("Hide key") or _("Key")
+        else
+            legend_label = self.legend_visible and _("Hide legend") or _("Legend")
+        end
+        legend_button:setText(legend_label, legend_button.width)
+    end
     local done_button = self.button_table:getButtonById("row_done")
     if done_button then
         local key = tostring(self.state.current_row)
@@ -239,14 +331,28 @@ function CapturedChartViewer:saveState()
     CapturedChartState.save(self.chart_id, self.state)
 end
 
-function CapturedChartViewer:refreshTrackedImage()
-    local old_image = self.image
-    self.image = ChartImageProcessor.render(
+function CapturedChartViewer:renderTrackedImage()
+    local chart_image = ChartImageProcessor.render(
         self.source_image,
         self.crop_rect,
         self.state.total_rows,
-        self.state.current_row
+        self.state.current_row,
+        self.detection
     )
+    if self.legend_visible and self.state.legend_image then
+        local composite = composeChartAndLegend(chart_image, self.state.legend_image)
+        if composite ~= chart_image and chart_image.free then
+            chart_image:free()
+        end
+        return composite
+    end
+    return chart_image
+end
+
+function CapturedChartViewer:refreshTrackedImage()
+    local old_image = self.image
+    self.image = self:renderTrackedImage()
+    self.image_disposable = true
     self:update()
     if old_image and old_image ~= self.source_image and old_image.free then
         old_image:free()
@@ -308,14 +414,8 @@ function CapturedChartViewer:viewLegend()
     if image_path then
         local lfs = require("libs/libkoreader-lfs")
         if lfs.attributes(image_path, "mode") == "file" then
-            local ImageViewer = require("ui/widget/imageviewer")
-            local legend_viewer = ImageViewer:new{
-                file = image_path,
-                title = _("Chart symbols / legend"),
-                with_title_bar = true,
-                fullscreen = true,
-            }
-            UIManager:show(legend_viewer)
+            self.legend_visible = not self.legend_visible
+            self:refreshTrackedImage()
             return
         end
     end
