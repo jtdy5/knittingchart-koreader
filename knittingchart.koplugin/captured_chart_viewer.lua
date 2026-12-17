@@ -55,6 +55,10 @@ function CapturedChartViewer:init()
         self.suggested_rows or self.detection.suggested_rows,
         self.suggested_legend
     )
+    if self.legend_image_path then
+        self.state.legend_image = self.legend_image_path
+        CapturedChartState.save(self.chart_id, self.state)
+    end
 
     self.image = ChartImageProcessor.render(
         self.source_image,
@@ -287,10 +291,26 @@ function CapturedChartViewer:editRowCount()
 end
 
 function CapturedChartViewer:viewLegend()
+    local image_path = self.state.legend_image
+    if image_path then
+        local lfs = require("libs/libkoreader-lfs")
+        if lfs.attributes(image_path, "mode") == "file" then
+            local ImageViewer = require("ui/widget/imageviewer")
+            local legend_viewer = ImageViewer:new{
+                file = image_path,
+                title = _("Chart symbols / legend"),
+                with_title_bar = true,
+                fullscreen = true,
+            }
+            UIManager:show(legend_viewer)
+            return
+        end
+    end
+
     local text = self.state.glossary or ""
     if text == "" then
         text = _(
-            "No chart legend text was detected automatically. Use Edit glossary to enter the symbols and meanings from the pattern."
+            "No chart legend was detected automatically. Use Edit glossary to enter the symbols and meanings from the pattern."
         )
     end
 
