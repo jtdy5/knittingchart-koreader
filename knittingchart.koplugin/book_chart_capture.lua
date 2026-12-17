@@ -22,25 +22,40 @@ end
 
 local function extract_pdf_legend(document, page_number)
     if not document.getPageText then
-        return ""
+        return "", nil
     end
 
     local ok, lines = pcall(document.getPageText, document, page_number)
     if not ok or type(lines) ~= "table" then
-        return ""
+        return "", nil
     end
 
     local rendered = {}
+    local line_boxes = {}
     local heading_index
     for i, line in ipairs(lines) do
         local words = {}
+        local box = { x0 = math.huge, y0 = math.huge, x1 = -math.huge, y1 = -math.huge }
         for _, word in ipairs(line) do
             if type(word) == "table" and word.word then
                 table.insert(words, word.word)
+                local x0 = word.x0 or word.x
+                local y0 = word.y0 or word.y
+                local x1 = word.x1
+                local y1 = word.y1
+                if x0 and y0 and x1 and y1 then
+                    box.x0 = math.min(box.x0, x0)
+                    box.y0 = math.min(box.y0, y0)
+                    box.x1 = math.max(box.x1, x1)
+                    box.y1 = math.max(box.y1, y1)
+                end
             end
         end
         local text = table.concat(words, " ")
         rendered[i] = text
+        if box.x0 ~= math.huge then
+            line_boxes[i] = box
+        end
         local lower = text:lower()
         if not heading_index and (
             lower:find("legend", 1, true)
@@ -55,18 +70,50 @@ local function extract_pdf_legend(document, page_number)
     end
 
     if not heading_index then
-        return ""
+        return "", nil
     end
 
     local extracted = {}
-    local last = math.min(#rendered, heading_index + 16)
+    local last = math.min(#rendered, heading_index + 24)
+    local union = { x0 = math.huge, y0 = math.huge, x1 = -math.huge, y1 = -math.huge }
     for i = heading_index, last do
         local text = rendered[i]
+        local lower = (text or ""):lower()
+        if lower:find("personal use only", 1, true)
+            or lower:find("may not be copied", 1, true) then
+            break
+        end
         if text and text ~= "" then
             table.insert(extracted, text)
         end
+        local box = line_boxes[i]
+        if box then
+            union.x0 = math.min(union.x0, box.x0)
+            union.y0 = math.min(union.y0, box.y0)
+            union.x1 = math.max(union.x1, box.x1)
+            union.y1 = math.max(union.y1, box.y1)
+        end
     end
-    return table.concat(extracted, "\n")
+
+    local legend_rect
+    if union.x0 ~= math.huge and document.getNativePageDimensions then
+        local dimensions_ok, dimensions = pcall(document.getNativePageDimensions, document, page_number)
+        if dimensions_ok and dimensions then
+            local page_width = dimensions.w
+            local page_height = dimensions.h
+            -- Symbol squares are normally printed to the left of their text.
+            -- Include that gutter and a little breathing room around the key.
+            local left = math.max(0, union.x0 - page_width * 0.12)
+            local top = math.max(0, union.y0 - page_height * 0.012)
+            local right = math.min(page_width, union.x1 + page_width * 0.025)
+            local bottom = math.min(page_height, union.y1 + page_height * 0.025)
+            if right > left and bottom > top then
+                legend_rect = { x = left, y = top, w = right - left, h = bottom - top }
+            end
+        end
+    end
+
+    return table.concat(extracted, "\n"), legend_rect
 end
 
 local function make_chart_id(document, position, rect, image)
@@ -122,6 +169,7 @@ function BookChartCapture.capture(ui, gesture)
     local image_disposable = true
     local native_rect
     local suggested_legend = ""
+    local legend_image_path
 
     if document.is_pdf then
         if not ui.paging then
@@ -149,7 +197,21 @@ function BookChartCapture.capture(ui, gesture)
 
         -- drawPagePart returns a cached tile owned by KOReader.
         image_disposable = false
-        suggested_legend = extract_pdf_legend(document, position.page)
+        local legend_rect
+        suggested_legend, legend_rect = extract_pdf_legend(document, position.page)
+        if legend_rect then
+            local legend_ok, legend_image = pcall(document.drawPagePart, document, position.page, legend_rect, 0)
+            if legend_ok and legend_image and legend_image.writePNG then
+                local path = require("captured_chart_state").legendImagePath(
+                    make_chart_id(document, position, native_rect, image)
+                )
+                local saved = legend_image:writePNG(path)
+                if saved then
+                    legend_image_path = path
+                end
+                if legend_image.free then legend_image:free() end
+            end
+        end
     else
         local extension = util.getFileNameSuffix(document.file):lower()
         if extension ~= "epub" and extension ~= "epub3" then
@@ -205,6 +267,7 @@ function BookChartCapture.capture(ui, gesture)
         chart_id = make_chart_id(document, position, native_rect, image),
         suggested_rows = detection.suggested_rows or 20,
         suggested_legend = suggested_legend,
+        legend_image_path = legend_image_path,
         title_text = get_title(document) .. " — " .. _("Knitting chart"),
         caption = caption,
         with_title_bar = true,
