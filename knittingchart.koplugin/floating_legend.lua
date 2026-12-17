@@ -46,7 +46,6 @@ function FloatingLegend:init()
         padding = Screen:scaleBySize(5),
         bordersize = Screen:scaleBySize(1),
         radius = Screen:scaleBySize(3),
-        background = 0,
         VerticalGroup:new{
             header,
             image,
