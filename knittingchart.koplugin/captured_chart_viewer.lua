@@ -47,77 +47,6 @@ local function copy_rect(rect)
     }
 end
 
--- Build one image containing the chart and its captured symbol legend. This
--- lets KOReader keep one zoom/pan surface, so both panes remain together while
--- knitting. The original PNG is kept on disk; only this display buffer is
--- temporary.
-local function composeChartAndLegend(chart_image, legend_path)
-    if not legend_path then
-        return chart_image
-    end
-    local lfs = require("libs/libkoreader-lfs")
-    if lfs.attributes(legend_path, "mode") ~= "file" then
-        return chart_image
-    end
-
-    local RenderImage = require("ui/renderimage")
-    local ok, legend_image = pcall(RenderImage.renderImageFile, RenderImage, legend_path, false)
-    if not ok or not legend_image then
-        return chart_image
-    end
-
-    local chart_width = chart_image:getWidth()
-    local chart_height = chart_image:getHeight()
-    local legend_width = legend_image:getWidth()
-    local legend_height = legend_image:getHeight()
-    if chart_width < 1 or chart_height < 1 or legend_width < 1 or legend_height < 1 then
-        if legend_image.free then legend_image:free() end
-        return chart_image
-    end
-
-    -- Reserve a substantial side panel, but keep the knitting chart larger.
-    -- The complete composite is zoomable/pannable with ImageViewer.
-    local max_legend_width = math.max(120, math.floor(chart_width * 0.78))
-    local max_legend_height = math.max(120, math.floor(chart_height * 0.94))
-    local factor = math.min(
-        max_legend_width / legend_width,
-        max_legend_height / legend_height,
-        1
-    )
-
-    local panel = legend_image
-    local scaled_panel = nil
-    if factor < 1 then
-        local scaled_width = math.max(1, math.floor(legend_width * factor + 0.5))
-        local scaled_height = math.max(1, math.floor(legend_height * factor + 0.5))
-        local scale_ok, scaled = pcall(legend_image.scale, legend_image, scaled_width, scaled_height)
-        if scale_ok and scaled then
-            panel = scaled
-            scaled_panel = scaled
-        end
-    end
-
-    local gap = math.max(12, math.floor(chart_width * 0.025))
-    local total_width = chart_width + gap + panel:getWidth()
-    local total_height = math.max(chart_height, panel:getHeight())
-    local composite = Blitbuffer.new(total_width, total_height, chart_image:getType())
-    composite:paintRect(0, 0, total_width, total_height, Blitbuffer.COLOR_WHITE)
-    composite:blitFrom(
-        chart_image,
-        0, math.floor((total_height - chart_height) / 2),
-        0, 0, chart_width, chart_height
-    )
-    composite:paintRect(chart_width, 0, gap, total_height, Blitbuffer.COLOR_WHITE)
-    composite:blitFrom(
-        panel,
-        chart_width + gap, math.floor((total_height - panel:getHeight()) / 2),
-        0, 0, panel:getWidth(), panel:getHeight()
-    )
-
-    if scaled_panel and scaled_panel.free then scaled_panel:free() end
-    if legend_image.free then legend_image:free() end
-    return composite
-end
 
 local function clamp(value, minimum, maximum)
     return math.max(minimum, math.min(maximum, value))
@@ -421,13 +350,7 @@ function CapturedChartViewer:renderTrackedImage()
         self.state.current_row,
         self.detection
     )
-    if self.legend_visible and self.state.legend_image then
-        local composite = composeChartAndLegend(chart_image, self.state.legend_image)
-        if composite ~= chart_image and chart_image.free then
-            chart_image:free()
-        end
-        return composite
-    end
+
     return chart_image
 end
 
