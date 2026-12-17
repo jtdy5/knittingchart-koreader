@@ -1,4 +1,5 @@
 local DocumentRegistry = require("document/documentregistry")
+local Device = require("device")
 local InfoMessage = require("ui/widget/infomessage")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
@@ -32,32 +33,43 @@ function KnittingChart:init()
         providers["kchart"] = self.name
         G_reader_settings:saveSetting("provider", providers)
     end
+
+    -- Menu registration is done after ReaderUI has initialized its menu.
+    self.ui:registerPostInitCallback(function()
+        if self.ui.menu then
+            self.ui.menu:registerToMainMenu(self)
+        end
+    end)
 end
 
 function KnittingChart:onReaderReady()
-    if not self.ui or not self.ui.menu then
+    -- This is a touch workflow. Avoid registering an inactive zone on
+    -- devices without a touchscreen.
+    if not Device:isTouchDevice() or self.capture_zone_registered then
         return
     end
-    self.ui.menu:registerToMainMenu(self)
 
-    if not self.capture_zone_registered then
-        self.ui:registerTouchZones({
-            {
-                id = "knittingchart_book_capture",
-                ges = "tap",
-                screen_zone = {
-                    ratio_x = 0,
-                    ratio_y = 0,
-                    ratio_w = 1,
-                    ratio_h = 1,
-                },
-                handler = function(ges)
-                    return self:onCaptureTap(ges)
-                end,
+    self.ui:registerTouchZones({
+        {
+            id = "knittingchart_book_capture",
+            ges = "tap",
+            screen_zone = {
+                ratio_x = 0,
+                ratio_y = 0,
+                ratio_w = 1,
+                ratio_h = 1,
             },
-        })
-        self.capture_zone_registered = true
-    end
+            overrides = {
+                "tap_forward",
+                "tap_backward",
+                "readerhighlight_tap",
+            },
+            handler = function(ges)
+                return self:onCaptureTap(ges)
+            end,
+        },
+    })
+    self.capture_zone_registered = true
 end
 
 function KnittingChart:addToMainMenu(menu_items)
@@ -100,6 +112,13 @@ function KnittingChart:startCapture()
     if extension ~= "pdf" and extension ~= "epub" and extension ~= "epub3" then
         UIManager:show(InfoMessage:new{
             text = _("Open an EPUB or PDF book to capture a knitting chart."),
+        })
+        return
+    end
+
+    if not Device:isTouchDevice() then
+        UIManager:show(InfoMessage:new{
+            text = _("Chart capture currently requires a touchscreen."),
         })
         return
     end
