@@ -209,7 +209,6 @@ function BookChartCapture.capture(ui, gesture)
                 if saved then
                     legend_image_path = path
                 end
-                if legend_image.free then legend_image:free() end
             end
         end
     else
