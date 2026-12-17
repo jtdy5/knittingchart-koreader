@@ -21,11 +21,14 @@ local function get_title(document)
 end
 
 local function extract_pdf_legend(document, page_number)
-    if not document.getPageText then
+    -- PdfDocument exposes native text geometry through getPageTextBoxes().
+    -- Keep getPageText as a compatibility fallback for older engines.
+    local get_text = document.getPageTextBoxes or document.getPageText
+    if not get_text then
         return "", nil
     end
 
-    local ok, lines = pcall(document.getPageText, document, page_number)
+    local ok, lines = pcall(get_text, document, page_number)
     if not ok or type(lines) ~= "table" then
         return "", nil
     end
@@ -103,10 +106,10 @@ local function extract_pdf_legend(document, page_number)
             local page_height = dimensions.h
             -- Symbol squares are normally printed to the left of their text.
             -- Include that gutter and a little breathing room around the key.
-            local left = math.max(0, union.x0 - page_width * 0.12)
+            local left = math.max(0, union.x0 - page_width * 0.18)
             local top = math.max(0, union.y0 - page_height * 0.012)
             local right = math.min(page_width, union.x1 + page_width * 0.025)
-            local bottom = math.min(page_height, union.y1 + page_height * 0.025)
+            local bottom = math.min(page_height, union.y1 + page_height * 0.04)
             if right > left and bottom > top then
                 legend_rect = { x = left, y = top, w = right - left, h = bottom - top }
             end
@@ -226,8 +229,8 @@ function BookChartCapture.capture(ui, gesture)
                 local path = require("captured_chart_state").legendImagePath(
                     make_chart_id(document, position, native_rect, image)
                 )
-                local saved = legend_image:writePNG(path)
-                if saved then
+                local write_ok, saved = pcall(legend_image.writePNG, legend_image, path)
+                if write_ok and saved then
                     legend_image_path = path
                 end
             end
