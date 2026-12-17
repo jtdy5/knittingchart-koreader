@@ -7,7 +7,7 @@ A KOReader plugin for working with knitting charts while reading pattern books.
 You do not need a separate Python converter to capture an embedded chart image.
 
 1. Open a knitting pattern book in KOReader.
-2. Open **Knitting chart** in the reader's main menu.
+2. Open **Knitting chart** in the reader's main menu, or use **Document settings → Capture knitting chart from this page** for quicker access.
 3. Choose **Capture chart from this page**.
 4. In an EPUB, tap directly on the embedded chart image.
 5. In a PDF, tap inside the chart. KOReader's panel detection isolates a chart region, then the plugin looks for continuous horizontal and vertical chart lines to identify the chart's outer borders.
@@ -20,8 +20,8 @@ You do not need a separate Python converter to capture an embedded chart image.
 - **Previous row / Next row:** Move the current-row marker.
 - **Mark row done:** Mark the current row complete and automatically advance to the next row. Tap again on a completed row to undo it.
 - **Rows:** Set the chart's total row count. The plugin suggests a count when it can identify horizontal grid lines.
-- **Legend:** View the captured PDF symbol key as an image, preserving the stitch-symbol boxes and their meanings. The plugin looks for a heading such as “Legend”, “Symbols” or “Key”, then saves a crop of the key (including the symbol column) for later viewing. The editable text glossary remains available when the PDF has searchable text.
-- **Compact:** Hide the title/caption and large toolbar, leaving a slim row with Previous, row status, Next and Legend.
+- **Legend:** View the captured PDF symbol key as an image, preserving stitch-symbol boxes and descriptions. The plugin uses KOReader's normalized `getTextBoxes()` API to locate headings and save a crop including the symbol column. The editable text glossary remains available as a fallback.
+- **Compact:** Hide the title/caption and large toolbar, leaving a slim row with Previous, row status, Next and Legend. Time, battery percentage and a Reader menu shortcut remain available in both layouts.
 - **Borders:** Fine-tune the left, right, top and bottom crop edges, or reset to the automatically detected borders.
 - **Progress:** The current row, total rows and completed-row count are saved separately for each captured chart and restored when you capture the same chart again.
 
