@@ -149,7 +149,7 @@ function ChartImageProcessor.render(source, rect, total_rows, current_row)
     -- A thicker four-sided outline is easier to spot on e-ink than the
     -- previous hairline border. Keep it at the row edges so symbols remain
     -- unobscured; use a minimum of two pixels on typical chart crops.
-    local thickness = math.max(2, math.floor(math.min(width, height) / 260))
+    local thickness = math.max(4, math.floor(math.min(width, height) / 140))
     thickness = math.min(thickness, math.max(1, math.floor(row_height / 3)))
 
     image:paintRect(0, row_top, width, thickness, Blitbuffer.COLOR_BLACK)
