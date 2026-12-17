@@ -142,8 +142,9 @@ function ChartImageProcessor.render(source, rect, total_rows, current_row)
     local row_top = math.floor(height * (total_rows - current_row) / total_rows)
     local row_bottom = math.floor(height * (total_rows - current_row + 1) / total_rows) - 1
     row_bottom = clamp(row_bottom, row_top, height - 1)
-    local thickness = math.max(2, math.floor(math.min(width, height) / 500))
-    thickness = math.min(thickness, math.max(2, row_bottom - row_top + 1))
+    local row_height = row_bottom - row_top + 1
+    local thickness = math.max(1, math.floor(math.min(width, height) / 500))
+    thickness = math.min(thickness, row_height)
 
     image:paintRect(0, row_top, width, thickness, Blitbuffer.COLOR_BLACK)
     image:paintRect(0, math.max(row_top, row_bottom - thickness + 1),
