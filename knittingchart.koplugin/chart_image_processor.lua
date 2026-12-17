@@ -123,12 +123,17 @@ function ChartImageProcessor.analyze(image)
         horizontal_lines = #horizontal,
         vertical_lines = #vertical,
         suggested_rows = row_count,
+        -- Keep the actual detected grid coordinates in source-image space.
+        -- The crop includes padding for printed labels, so the grid is not
+        -- necessarily the full crop rectangle.
+        horizontal_positions = horizontal,
+        vertical_positions = vertical,
         source_width = width,
         source_height = height,
     }
 end
 
-function ChartImageProcessor.render(source, rect, total_rows, current_row)
+function ChartImageProcessor.render(source, rect, total_rows, current_row, detection)
     local width = clamp(math.floor(rect.w), 1, source:getWidth())
     local height = clamp(math.floor(rect.h), 1, source:getHeight())
     local x = clamp(math.floor(rect.x), 0, source:getWidth() - width)
@@ -137,28 +142,82 @@ function ChartImageProcessor.render(source, rect, total_rows, current_row)
     local image = Blitbuffer.new(width, height, source:getType())
     image:blitFrom(source, 0, 0, x, y, width, height)
 
-    -- Highlight the active knitting row. Row 1 is at the bottom, as in
-    -- conventional knitting charts. Draw a strong outline rather than
-    -- covering stitches with an opaque fill.
     total_rows = math.max(1, math.floor(total_rows or 1))
     current_row = clamp(math.floor(current_row or 1), 1, total_rows)
-    local row_top = math.floor(height * (total_rows - current_row) / total_rows)
-    local row_bottom = math.floor(height * (total_rows - current_row + 1) / total_rows) - 1
-    row_bottom = clamp(row_bottom, row_top, height - 1)
-    local row_height = row_bottom - row_top + 1
-    -- A thicker four-sided outline is easier to spot on e-ink than the
-    -- previous hairline border. Keep it at the row edges so symbols remain
-    -- unobscured; use a minimum of two pixels on typical chart crops.
-    local thickness = math.max(4, math.floor(math.min(width, height) / 140))
-    thickness = math.min(thickness, math.max(1, math.floor(row_height / 3)))
 
-    image:paintRect(0, row_top, width, thickness, Blitbuffer.COLOR_BLACK)
-    image:paintRect(0, math.max(row_top, row_bottom - thickness + 1),
-        width, thickness, Blitbuffer.COLOR_BLACK)
-    image:paintRect(0, row_top, thickness, row_bottom - row_top + 1,
-        Blitbuffer.COLOR_BLACK)
-    image:paintRect(width - thickness, row_top, thickness, row_bottom - row_top + 1,
-        Blitbuffer.COLOR_BLACK)
+    -- Work in coordinates of the detected chart grid, not the padded crop.
+    -- This keeps the marker aligned with printed row numbers and prevents it
+    -- from drifting into the labels when the crop contains extra margins.
+    local horizontal = detection and detection.horizontal_positions or {}
+    local vertical = detection and detection.vertical_positions or {}
+    local grid_top = 0
+    local grid_bottom = height - 1
+    local grid_left = 0
+    local grid_right = width - 1
+
+    if #horizontal >= 2 then
+        grid_top = horizontal[1] - y
+        grid_bottom = horizontal[#horizontal] - y
+    end
+    if #vertical >= 2 then
+        grid_left = vertical[1] - x
+        grid_right = vertical[#vertical] - x
+    end
+
+    grid_top = clamp(grid_top, 0, height - 1)
+    grid_bottom = clamp(grid_bottom, grid_top + 1, height - 1)
+    grid_left = clamp(grid_left, 0, width - 1)
+    grid_right = clamp(grid_right, grid_left + 1, width - 1)
+
+    local row_top
+    local row_bottom
+    if #horizontal >= 3 then
+        -- The detected horizontal rules are ordered top-to-bottom. Knitting
+        -- chart row 1 is at the bottom, so select the interval from below.
+        local detected_rows = #horizontal - 1
+        local row_from_bottom = 0
+        if total_rows > 1 then
+            row_from_bottom = math.floor(
+                ((current_row - 1) * (detected_rows - 1) / (total_rows - 1)) + 0.5
+            )
+        end
+        local top_index = detected_rows - row_from_bottom
+        local bottom_index = top_index + 1
+        row_top = horizontal[top_index] - y
+        row_bottom = horizontal[bottom_index] - y - 1
+    else
+        -- If only the outer edges were detected, divide the grid itself,
+        -- never the extra label padding around it.
+        row_top = grid_top + math.floor(
+            (grid_bottom - grid_top + 1) * (total_rows - current_row) / total_rows
+        )
+        row_bottom = grid_top + math.floor(
+            (grid_bottom - grid_top + 1) * (total_rows - current_row + 1) / total_rows
+        ) - 1
+    end
+
+    row_top = clamp(row_top or grid_top, grid_top, grid_bottom)
+    row_bottom = clamp(row_bottom or grid_bottom, row_top, grid_bottom)
+    local row_height = row_bottom - row_top + 1
+    local grid_width = grid_right - grid_left + 1
+
+    if row_height > 3 and grid_width > 4 then
+        -- A subtle gray wash makes the active row easy to follow without
+        -- hiding stitch symbols. Thick boundary rules remain crisp on e-ink.
+        image:darkenRect(grid_left + 1, row_top + 1,
+            grid_width - 2, math.max(1, row_height - 2), 0.16)
+
+        local thickness = math.max(2, math.floor(math.min(grid_width, row_height) / 24))
+        thickness = math.min(thickness, math.max(1, math.floor(row_height / 3)))
+        image:paintRect(grid_left, row_top, grid_width, thickness, Blitbuffer.COLOR_BLACK)
+        image:paintRect(grid_left, math.max(row_top, row_bottom - thickness + 1),
+            grid_width, thickness, Blitbuffer.COLOR_BLACK)
+        -- Short edge ticks distinguish the selected band without drawing
+        -- over the row-number or stitch-number labels outside the grid.
+        image:paintRect(grid_left, row_top, thickness, row_height, Blitbuffer.COLOR_BLACK)
+        image:paintRect(math.max(grid_left, grid_right - thickness + 1),
+            row_top, thickness, row_height, Blitbuffer.COLOR_BLACK)
+    end
 
     return image
 end
