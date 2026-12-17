@@ -135,30 +135,24 @@ function CapturedChartViewer:replaceToolbar()
             {
                 id = "row_done",
                 text = _("Mark row done"),
-                width = button_width,
                 callback = function()
                     self:toggleRowDone()
                 end,
             },
             {
                 text = _("Rows"),
-                width = button_width,
                 callback = function()
                     self:editRowCount()
                 end,
             },
             {
                 text = _("Legend"),
-                width = button_width,
                 callback = function()
                     self:editLegend()
                 end,
             },
-        },
-        {
             {
                 text = _("Borders"),
-                width = button_width,
                 callback = function()
                     self:showBorderMenu()
                 end,
