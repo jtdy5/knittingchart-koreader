@@ -1,0 +1,56 @@
+name: Validate and release KOReader plugin
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  validate-and-package:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Run plugin checks
+        run: python3 scripts/check_plugin_lua.py
+
+      - name: Verify release version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          python3 -c '
+          import re, os
+          from pathlib import Path
+          text = Path("knittingchart.koplugin/_meta.lua").read_text()
+          match = re.search(r"version\\s*=\\s*\\"([^\\"]+)\\"", text)
+          version = match.group(1) if match else ""
+          tag = os.environ["GITHUB_REF_NAME"].removeprefix("v")
+          assert version == tag, f"Tag {tag} != plugin version {version}"
+          '
+
+      - name: Package plugin
+        run: zip -r knittingchart.koplugin.zip knittingchart.koplugin
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: knittingchart-koreader-plugin
+          path: knittingchart.koplugin.zip
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: knittingchart.koplugin.zip
