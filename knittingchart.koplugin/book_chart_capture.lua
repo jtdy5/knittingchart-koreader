@@ -20,108 +20,6 @@ local function get_title(document)
     return filename or _("Knitting chart")
 end
 
-local function extract_pdf_legend(document, page_number)
-    -- getTextBoxes() is KOReader's normalized API: it returns lines of word
-    -- boxes ({ x0, y0, x1, y1, word }) in native page coordinates. The raw
-    -- getPageTextBoxes() result is a MuPDF text-page object, not this shape.
-    if not document.getTextBoxes then
-        return "", nil
-    end
-
-    local ok, lines = pcall(document.getTextBoxes, document, page_number)
-    if not ok or type(lines) ~= "table" then
-        return "", nil
-    end
-
-    local rendered = {}
-    local line_boxes = {}
-    local heading_index
-    for i, line in ipairs(lines) do
-        local words = {}
-        local box = { x0 = math.huge, y0 = math.huge, x1 = -math.huge, y1 = -math.huge }
-        for _, word in ipairs(line) do
-            if type(word) == "table" then
-                local value = word.word or word.text
-                if value then
-                    table.insert(words, tostring(value))
-                end
-                local x0, y0, x1, y1 = word.x0, word.y0, word.x1, word.y1
-                if x0 and y0 and x1 and y1 then
-                    box.x0 = math.min(box.x0, x0)
-                    box.y0 = math.min(box.y0, y0)
-                    box.x1 = math.max(box.x1, x1)
-                    box.y1 = math.max(box.y1, y1)
-                end
-            end
-        end
-        local text = table.concat(words, " ")
-        rendered[i] = text
-        if box.x0 ~= math.huge then
-            line_boxes[i] = box
-        end
-        local lower = text:lower()
-        if not heading_index and (
-            lower:find("legend", 1, true)
-            or lower:find("symbol key", 1, true)
-            or lower:find("chart key", 1, true)
-            or lower:find("stitch key", 1, true)
-            or lower:find("abbreviations", 1, true)
-            or lower:find("symbols", 1, true)
-        ) then
-            heading_index = i
-        end
-    end
-
-    if not heading_index then
-        return "", nil
-    end
-
-    local extracted = {}
-    local last = math.min(#rendered, heading_index + 30)
-    local union = { x0 = math.huge, y0 = math.huge, x1 = -math.huge, y1 = -math.huge }
-    for i = heading_index, last do
-        local text = rendered[i]
-        local lower = (text or ""):lower()
-        if lower:find("personal use only", 1, true)
-            or lower:find("may not be copied", 1, true) then
-            break
-        end
-        if text and text ~= "" then
-            table.insert(extracted, text)
-        end
-        local box = line_boxes[i]
-        if box then
-            union.x0 = math.min(union.x0, box.x0)
-            union.y0 = math.min(union.y0, box.y0)
-            union.x1 = math.max(union.x1, box.x1)
-            union.y1 = math.max(union.y1, box.y1)
-        end
-    end
-
-    local legend_rect
-    if union.x0 ~= math.huge and document.getPageBBox then
-        local dimensions_ok, bounds = pcall(document.getPageBBox, document, page_number)
-        if dimensions_ok and bounds then
-            local page_x = bounds.x0 or 0
-            local page_y = bounds.y0 or 0
-            local page_width = (bounds.x1 or 0) - page_x
-            local page_height = (bounds.y1 or 0) - page_y
-            if page_width > 0 and page_height > 0 then
-                -- Symbol squares sit left of the text descriptions. Capture a
-                -- generous left gutter and all rows under the legend heading.
-                local left = math.max(page_x, union.x0 - page_width * 0.22)
-                local top = math.max(page_y, union.y0 - page_height * 0.015)
-                local right = math.min(page_x + page_width, union.x1 + page_width * 0.035)
-                local bottom = math.min(page_y + page_height, union.y1 + page_height * 0.045)
-                if right > left and bottom > top then
-                    legend_rect = { x = left, y = top, w = right - left, h = bottom - top }
-                end
-            end
-        end
-    end
-
-    return table.concat(extracted, "\n"), legend_rect
-end
 
 local function make_chart_id(document, position, rect, image)
     local parts = {
@@ -228,23 +126,11 @@ function BookChartCapture.capture(ui, gesture)
 
         -- drawPagePart returns a cached tile owned by KOReader.
         image_disposable = false
-        local legend_rect
-        suggested_legend, legend_rect = extract_pdf_legend(document, position.page)
-        if legend_rect then
-            local legend_ok, legend_image = pcall(document.drawPagePart, document, position.page, legend_rect, 0)
-            if legend_ok and legend_image and legend_image.writePNG then
-                local path = require("captured_chart_state").legendImagePath(
-                    make_chart_id(document, position, native_rect, image)
-                )
-                local write_ok = pcall(legend_image.writePNG, legend_image, path)
-                local lfs = require("libs/libkoreader-lfs")
-                if write_ok and lfs.attributes(path, "mode") == "file" then
-                    legend_image_path = path
-                end
-                -- drawPagePart returns a cached tile owned by KOReader;
-                -- do not free its BlitBuffer after writing the PNG.
-            end
-        end
+        -- Automatic legend extraction is intentionally disabled. PDF symbol
+        -- boxes are often vector drawings rather than text; users can now
+        -- capture the visible legend themselves with the menu's Screenshot
+        -- page → Quick Look action.
+
     else
         local extension = util.getFileNameSuffix(document.file):lower()
         if extension ~= "epub" and extension ~= "epub3" then
