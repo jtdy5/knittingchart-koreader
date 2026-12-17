@@ -30,6 +30,7 @@ local CapturedChartViewer = ImageViewer:extend{
     suggested_rows = 20,
     suggested_legend = "",
     state = nil,
+    compact_mode = false,
 }
 
 local function copy_rect(rect)
@@ -82,84 +83,87 @@ function CapturedChartViewer:replaceToolbar()
     end
 
     local viewer = self
-    local button_width = math.floor((self.width - 2 * self.button_padding) / 3)
-    local function standard_button(id, text, callback)
+    local button_width
+    local function standard_button(id, text, callback, width)
         return {
             id = id,
             text = text,
-            width = button_width,
+            width = width or button_width,
             callback = callback,
         }
     end
 
-    local buttons = {
-        {
-            standard_button("scale", self._scale_to_fit and _("Original size") or _("Scale"), function()
-                self.scale_factor = self._scale_to_fit and 1 or 0
-                self._scale_to_fit = not self._scale_to_fit
-                self._center_x_ratio = 0.5
-                self._center_y_ratio = 0.5
-                self:update()
-            end),
-            standard_button("rotate", self.rotated and _("No rotation") or _("Rotate"), function()
-                self.rotated = not self.rotated
-                self:update()
-            end),
-            standard_button("close", _("Close"), function()
-                self:onClose()
-            end),
-        },
-        {
+    local buttons
+    if self.compact_mode then
+        button_width = math.floor((self.width - 2 * self.button_padding) / 5)
+        buttons = {
             {
-                text = _("Previous row"),
-                width = button_width,
-                callback = function()
+                standard_button("previous", _("‹ Prev"), function()
                     self:stepRow(-1)
-                end,
-            },
-            {
-                id = "row_status",
-                text = "",
-                width = button_width,
-                enabled = false,
-                callback = function() end,
-            },
-            {
-                text = _("Next row"),
-                width = button_width,
-                callback = function()
+                end),
+                standard_button("row_status", "", function() end),
+                standard_button("next", _("Next ›"), function()
                     self:stepRow(1)
-                end,
-            },
-        },
-        {
-            {
-                id = "row_done",
-                text = _("Mark row done"),
-                callback = function()
-                    self:toggleRowDone()
-                end,
-            },
-            {
-                text = _("Rows"),
-                callback = function()
-                    self:editRowCount()
-                end,
-            },
-            {
-                text = _("Legend"),
-                callback = function()
+                end),
+                standard_button("legend", _("Legend"), function()
                     self:viewLegend()
-                end,
+                end),
+                standard_button("expand", _("More"), function()
+                    self.compact_mode = false
+                    self:replaceToolbar()
+                    self:update()
+                end),
+            },
+        }
+    else
+        button_width = math.floor((self.width - 2 * self.button_padding) / 3)
+        buttons = {
+            {
+                standard_button("scale", self._scale_to_fit and _("Original size") or _("Scale"), function()
+                    self.scale_factor = self._scale_to_fit and 1 or 0
+                    self._scale_to_fit = not self._scale_to_fit
+                    self._center_x_ratio = 0.5
+                    self._center_y_ratio = 0.5
+                    self:update()
+                end),
+                standard_button("rotate", self.rotated and _("No rotation") or _("Rotate"), function()
+                    self.rotated = not self.rotated
+                    self:update()
+                end),
+                standard_button("close", _("Close"), function()
+                    self:onClose()
+                end),
             },
             {
-                text = _("Borders"),
-                callback = function()
-                    self:showBorderMenu()
-                end,
+                standard_button("previous", _("Previous row"), function()
+                    self:stepRow(-1)
+                end),
+                standard_button("row_status", "", function() end),
+                standard_button("next", _("Next row"), function()
+                    self:stepRow(1)
+                end),
             },
-        },
-    }
+            {
+                standard_button("row_done", _("Mark row done"), function()
+                    self:toggleRowDone()
+                end, math.floor((self.width - 2 * self.button_padding) / 5)),
+                standard_button("rows", _("Rows"), function()
+                    self:editRowCount()
+                end, math.floor((self.width - 2 * self.button_padding) / 5)),
+                standard_button("legend", _("Legend"), function()
+                    self:viewLegend()
+                end, math.floor((self.width - 2 * self.button_padding) / 5)),
+                standard_button("borders", _("Borders"), function()
+                    self:showBorderMenu()
+                end, math.floor((self.width - 2 * self.button_padding) / 5)),
+                standard_button("compact", _("Compact"), function()
+                    self.compact_mode = true
+                    self:replaceToolbar()
+                    self:update()
+                end, math.floor((self.width - 2 * self.button_padding) / 5)),
+            },
+        }
+    end
 
     self.button_table = ButtonTable:new{
         width = self.width - 2 * self.button_padding,
