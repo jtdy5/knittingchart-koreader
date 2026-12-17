@@ -7,7 +7,7 @@ A KOReader plugin for working with knitting charts while reading pattern books.
 You do not need a separate Python converter to capture an embedded chart image.
 
 1. Open a knitting pattern book in KOReader.
-2. Open **Knitting chart** in the reader's main menu, or use **Document settings → Capture knitting chart from this page** for quicker access.
+2. Open the reader menu and choose **Screenshot page → Quick Look** to save a screenshot of the currently displayed page and open it immediately in KOReader's image viewer. You can also use **Document settings → Screenshot page → Quick Look**. For a chart you want to track, choose **Capture knitting chart from this page** instead.
 3. Choose **Capture chart from this page**.
 4. In an EPUB, tap directly on the embedded chart image.
 5. In a PDF, tap inside the chart. KOReader's panel detection isolates a chart region, then the plugin looks for continuous horizontal and vertical chart lines to identify the chart's outer borders.
@@ -20,8 +20,8 @@ You do not need a separate Python converter to capture an embedded chart image.
 - **Previous row / Next row:** Move the current-row marker.
 - **Mark row done:** Mark the current row complete and automatically advance to the next row. Tap again on a completed row to undo it.
 - **Rows:** Set the chart's total row count. The plugin suggests a count when it can identify horizontal grid lines.
-- **Legend:** View the captured PDF symbol key as an image, preserving stitch-symbol boxes and descriptions. The plugin uses KOReader's normalized `getTextBoxes()` API to locate headings and save a crop including the symbol column. The editable text glossary remains available as a fallback.
-- **Compact:** Hide the title/caption and large toolbar, leaving a slim row with Previous, row status, Next and Legend. Time, battery percentage and a Reader menu shortcut remain available in both layouts. Swipe down from the top edge to open KOReader's Reader menu over the chart without closing it.
+- **Manual legend screenshot:** Automatic PDF legend detection has been removed because many stitch symbols are vector drawings rather than searchable text. Navigate so the legend is visible, then use **Screenshot page → Quick Look** from the reader menu. The screenshot is saved and opened immediately as a zoomable image.
+- **Compact:** Hide the title/caption and large toolbar, leaving a slim row with Previous, row status, Next and Legend. Time and battery percentage are shown in a smaller, low-profile status strip with a compact Reader menu shortcut. Swipe down from the top edge to open KOReader's Reader menu over the chart without closing it.
 - **Borders:** Fine-tune the left, right, top and bottom crop edges, or reset to the automatically detected borders.
 - **Progress:** The current row, total rows and completed-row count are saved separately for each captured chart and restored when you capture the same chart again.
 
@@ -29,7 +29,7 @@ The chart viewer retains KOReader's normal image zoom and pan gestures. Tap **Co
 
 ### Current limitations
 
-- Picture-based glossary capture currently applies to PDF pages with searchable legend headings and word-position data. If a PDF has no usable text layer or no recognizable heading, the image key may not be detected; the text glossary can still be edited manually.
+- Manual page screenshots capture what is currently visible on the reader screen. Position and zoom the PDF page so the full stitch key is visible before choosing **Screenshot page → Quick Look**.
 - PDF capture uses KOReader's panel detection first. The border detector then looks for long, continuous horizontal and vertical lines. It works best with charts that have a clear rectangular grid.
 - When the outer border cannot be identified confidently, the full panel is kept and the **Borders** controls let you adjust the crop manually.
 - Row count is suggested from visible horizontal grid lines, but you can always correct it with **Rows**. The plugin does not yet recognize every stitch symbol or infer row counts from arbitrary chart designs.
