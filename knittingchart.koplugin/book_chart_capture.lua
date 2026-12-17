@@ -241,9 +241,8 @@ function BookChartCapture.capture(ui, gesture)
                 if write_ok and lfs.attributes(path, "mode") == "file" then
                     legend_image_path = path
                 end
-                if legend_image.free then
-                    legend_image:free()
-                end
+                -- drawPagePart returns a cached tile owned by KOReader;
+                -- do not free its BlitBuffer after writing the PNG.
             end
         end
     else
