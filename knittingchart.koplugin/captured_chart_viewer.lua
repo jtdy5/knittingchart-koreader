@@ -15,6 +15,7 @@ local CenterContainer = require("ui/widget/container/centercontainer")
 local Geom = require("ui/geometry")
 local InputDialog = require("ui/widget/inputdialog")
 local TextViewer = require("ui/widget/textviewer")
+local FloatingLegend = require("floating_legend")
 local SpinWidget = require("ui/widget/spinwidget")
 local UIManager = require("ui/uimanager")
 local _ = require("gettext")
@@ -137,6 +138,7 @@ function CapturedChartViewer:init()
     end
 
     self.legend_visible = false
+    self.floating_legend = nil
     self.image = self:renderTrackedImage()
     self.image_disposable = true
     -- Keep row and legend controls visible on first open. Tapping the image
@@ -494,8 +496,21 @@ function CapturedChartViewer:viewLegend()
     if image_path then
         local lfs = require("libs/libkoreader-lfs")
         if lfs.attributes(image_path, "mode") == "file" then
-            self.legend_visible = not self.legend_visible
-            self:refreshTrackedImage()
+            if self.floating_legend then
+                UIManager:close(self.floating_legend)
+                self.floating_legend = nil
+            else
+                self.floating_legend = FloatingLegend:new{
+                    file = image_path,
+                    on_close = function()
+                        self.floating_legend = nil
+                        self:updateRowStatus()
+                    end,
+                }
+                UIManager:show(self.floating_legend)
+            end
+            self.legend_visible = self.floating_legend ~= nil
+            self:updateRowStatus()
             return
         end
     end
@@ -665,6 +680,10 @@ function CapturedChartViewer:adjustBorder(edge)
 end
 
 function CapturedChartViewer:onCloseWidget()
+    if self.floating_legend then
+        UIManager:close(self.floating_legend)
+        self.floating_legend = nil
+    end
     ImageViewer.onCloseWidget(self)
     if self.source_image and self.source_image_disposable and self.source_image.free then
         self.source_image:free()
