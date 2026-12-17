@@ -24,14 +24,15 @@ local function collect_lines(image, horizontal)
     local span = horizontal and width or height
     local start_pos = math.floor(span * 0.08)
     local end_pos = math.floor(span * 0.92)
-    local sample_count = math.max(1, end_pos - start_pos + 1)
+    local sample_step = math.max(1, math.floor((end_pos - start_pos + 1) / 1000))
+    local sample_count = math.floor((end_pos - start_pos) / sample_step) + 1
     local groups = {}
     local group_start = nil
     local last_pos = nil
 
     for pos = 0, length - 1 do
         local dark_count = 0
-        for other = start_pos, end_pos do
+        for other = start_pos, end_pos, sample_step do
             local x = horizontal and other or pos
             local y = horizontal and pos or other
             if gray_at(image, x, y) < 190 then
