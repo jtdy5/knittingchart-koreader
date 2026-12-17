@@ -78,6 +78,9 @@ function CapturedChartViewer:update()
 end
 
 function CapturedChartViewer:replaceToolbar()
+    -- In compact mode, remove the title/caption area as well as the large
+    -- three-row control panel so the chart gets almost the entire screen.
+    self.with_title_bar = not self.compact_mode
     if self.button_container then
         self.button_container:free()
     end
