@@ -102,14 +102,27 @@ function CapturedChartViewer:replaceToolbar()
 
     local buttons
     if self.compact_mode then
-        button_width = math.floor((self.width - 2 * self.button_padding) / 5)
+        button_width = math.floor((self.width - 2 * self.button_padding) / 7)
         buttons = {
             {
-                standard_button("previous", _("‹ Prev"), function()
+                -- ImageViewer:update() expects scale and rotate controls to
+                -- exist even when the compact toolbar is active.
+                standard_button("scale", _("Scale"), function()
+                    self.scale_factor = self._scale_to_fit and 1 or 0
+                    self._scale_to_fit = not self._scale_to_fit
+                    self._center_x_ratio = 0.5
+                    self._center_y_ratio = 0.5
+                    self:update()
+                end),
+                standard_button("rotate", _("Rotate"), function()
+                    self.rotated = not self.rotated
+                    self:update()
+                end),
+                standard_button("previous", _("‹"), function()
                     self:stepRow(-1)
                 end),
                 standard_button("row_status", "", function() end),
-                standard_button("next", _("Next ›"), function()
+                standard_button("next", _("›"), function()
                     self:stepRow(1)
                 end),
                 standard_button("legend", _("Legend"), function()
