@@ -2,29 +2,42 @@
 
 A KOReader plugin for working with knitting charts while reading pattern books.
 
-## Read charts directly from EPUB and PDF books
+## Capture charts directly from EPUB and PDF books
 
-You no longer need to run the separate Python converter just to open a chart image.
+You do not need a separate Python converter to capture an embedded chart image.
 
 1. Open a knitting pattern book in KOReader.
-2. Open the **Knitting chart** entry in the reader's main menu.
+2. Open **Knitting chart** in the reader's main menu.
 3. Choose **Capture chart from this page**.
-4. In an EPUB, tap directly on the chart image.
-5. In a PDF, tap inside the chart. KOReader's panel detection is used to crop the chart region.
-6. The extracted chart opens in KOReader's image viewer, where you can zoom and pan.
+4. In an EPUB, tap directly on the embedded chart image.
+5. In a PDF, tap inside the chart. KOReader's panel detection isolates a chart region, then the plugin looks for continuous horizontal and vertical chart lines to identify the chart's outer borders.
+6. The chart opens in the knitting chart viewer.
 
-To stop capture mode, open **Knitting chart → Cancel chart capture**.
+### Captured chart controls
+
+- **Active row:** The current row is outlined on the chart. Row 1 starts at the bottom, as in conventional knitting charts.
+- **Previous row / Next row:** Move the current-row marker.
+- **Mark row done:** Mark the current row complete and automatically advance to the next row. Tap again on a completed row to undo it.
+- **Rows:** Set the chart's total row count. The plugin suggests a count when it can identify horizontal grid lines.
+- **Legend:** View and edit a saved chart-specific glossary. For PDFs, the plugin tries to prefill it when the page text contains a heading such as “Legend”, “Symbols” or “Key”.
+- **Borders:** Fine-tune the left, right, top and bottom crop edges, or reset to the automatically detected borders.
+- **Progress:** The current row, total rows and completed-row count are saved separately for each captured chart and restored when you capture the same chart again.
+
+The chart viewer retains KOReader's normal image zoom and pan gestures. Tap the chart to temporarily hide or show the toolbar.
 
 ### Current limitations
 
-- EPUB capture works with charts stored as embedded page images. It does not yet convert chart symbols drawn as ordinary text.
-- PDF capture uses KOReader's panel detection. It works best when the chart is visually separated from the rest of the page. A chart that fills the entire page or is tightly integrated with surrounding text may not be detected.
-- Capture is manual: you choose the chart by tapping it. Automatic chart recognition and row-by-row tracking for captured images are planned follow-up features.
-- PDF capture requires normal (non-reflowed) PDF page view.
+- EPUB capture works with embedded raster images. It does not yet convert chart symbols drawn as ordinary text or vector artwork.
+- PDF capture uses KOReader's panel detection first. The border detector then looks for long, continuous horizontal and vertical lines. It works best with charts that have a clear rectangular grid.
+- When the outer border cannot be identified confidently, the full panel is kept and the **Borders** controls let you adjust the crop manually.
+- Row count is suggested from visible horizontal grid lines, but you can always correct it with **Rows**. The plugin does not yet recognize every stitch symbol or infer row counts from arbitrary chart designs.
+- PDF capture requires normal (non-reflowed) PDF page view and a touchscreen.
 
-## Existing chart-file viewer
+To cancel capture mode before tapping a chart, open **Knitting chart → Cancel chart capture**.
 
-The plugin also opens **.kchart** and **-simple.html** chart exports. These use the full chart viewer with row highlighting, row completion tracking, and odd/even inversion.
+## Existing .kchart viewer
+
+The plugin also opens .kchart and -simple.html chart exports. These use the full chart viewer with row highlighting, row completion tracking, and odd/even inversion.
 
 ## Install
 
@@ -40,7 +53,7 @@ Run the static checks:
 
     python3 scripts/check_plugin_lua.py
 
-The check is a static source check; the plugin still needs to be exercised on a KOReader device for runtime validation.
+The static check does not replace runtime testing on an actual KOReader device.
 
 ## License
 
