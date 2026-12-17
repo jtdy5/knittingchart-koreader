@@ -5,6 +5,7 @@ local FrameContainer = require("ui/widget/container/framecontainer")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
 local TextWidget = require("ui/widget/textwidget")
+local Font = require("ui/font")
 local Button = require("ui/widget/button")
 local ImageWidget = require("ui/widget/imagewidget")
 local Device = require("device")
@@ -59,6 +60,7 @@ function FloatingLegend:init()
         end,
     }
     self[1] = self.movable
+    self.ges_events = self.movable.ges_events
     self.dimen = self.movable:getSize()
     self.movable.dimen = self.dimen
 end
