@@ -53,11 +53,16 @@ jobs:
       - name: Package plugin
         run: zip -r knittingchart.koplugin.zip knittingchart.koplugin
 
-      - name: Upload build artifact
+      - name: Prepare directly installable plugin folder
+        run: |
+          mkdir -p installable
+          cp -R knittingchart.koplugin installable/knittingchart.koplugin
+
+      - name: Upload directly installable plugin folder
         uses: actions/upload-artifact@v4
         with:
-          name: knittingchart-koreader-plugin
-          path: knittingchart.koplugin.zip
+          name: knittingchart-koreader-installable
+          path: installable/knittingchart.koplugin/**
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
