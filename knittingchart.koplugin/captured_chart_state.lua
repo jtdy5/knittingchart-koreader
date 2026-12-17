@@ -23,6 +23,9 @@ local function hash_key(value)
     for i = 1, #value do
         hash = bit.tobit(bit.bxor(hash, value:byte(i)) * 16777619)
     end
+    if hash < 0 then
+        hash = hash + 4294967296
+    end
     return string.format("%08x", hash)
 end
 
