@@ -236,9 +236,13 @@ function BookChartCapture.capture(ui, gesture)
                 local path = require("captured_chart_state").legendImagePath(
                     make_chart_id(document, position, native_rect, image)
                 )
-                local write_ok, saved = pcall(legend_image.writePNG, legend_image, path)
-                if write_ok and saved then
+                local write_ok = pcall(legend_image.writePNG, legend_image, path)
+                local lfs = require("libs/libkoreader-lfs")
+                if write_ok and lfs.attributes(path, "mode") == "file" then
                     legend_image_path = path
+                end
+                if legend_image.free then
+                    legend_image:free()
                 end
             end
         end
@@ -298,6 +302,7 @@ function BookChartCapture.capture(ui, gesture)
         suggested_rows = detection.suggested_rows or 20,
         suggested_legend = suggested_legend,
         legend_image_path = legend_image_path,
+        reader_ui = ui,
         title_text = get_title(document) .. " — " .. _("Knitting chart"),
         caption = caption,
         with_title_bar = true,
