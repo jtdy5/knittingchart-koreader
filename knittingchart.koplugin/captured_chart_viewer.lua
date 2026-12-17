@@ -6,6 +6,8 @@ adjustment on top of KOReader's normal image zoom/pan controls.
 ]]
 
 local ImageViewer = require("ui/widget/imageviewer")
+local Device = require("device")
+local Screen = Device.screen
 local Blitbuffer = require("ffi/blitbuffer")
 local ButtonTable = require("ui/widget/buttontable")
 local ButtonDialog = require("ui/widget/buttondialog")
@@ -32,6 +34,7 @@ local CapturedChartViewer = ImageViewer:extend{
     suggested_legend = "",
     state = nil,
     compact_mode = false,
+    reader_ui = nil,
 }
 
 local function copy_rect(rect)
@@ -183,12 +186,38 @@ function CapturedChartViewer:replaceToolbar()
     end
 
     local buttons
+    local status_width = math.floor((self.width - 2 * self.button_padding) * 0.72)
+    local menu_width = math.floor((self.width - 2 * self.button_padding) * 0.28)
+    local function status_text()
+        local time_text = os.date("%H:%M")
+        local battery_text = ""
+        if Device:hasBattery() then
+            local ok, capacity = pcall(function()
+                return Device:getPowerDevice():getCapacity()
+            end)
+            if ok and type(capacity) == "number" then
+                battery_text = T(_(" · Battery %1%"), math.floor(capacity + 0.5))
+            end
+        end
+        return time_text .. battery_text
+    end
+    local function open_reader_menu()
+        if self.reader_ui and self.reader_ui.menu
+            and self.reader_ui.menu.onPressMenu then
+            self.reader_ui.menu:onPressMenu()
+        end
+    end
+    local status_row = {
+        standard_button("chart_status", status_text(), function() end, status_width),
+        standard_button("reader_menu", _("Reader menu"), open_reader_menu, menu_width),
+    }
+
     if self.compact_mode then
         button_width = math.floor((self.width - 2 * self.button_padding) / 7)
         buttons = {
+            status_row,
             {
-                -- ImageViewer:update() expects scale and rotate controls to
-                -- exist even when the compact toolbar is active.
+                -- ImageViewer:update() requires these stable IDs.
                 standard_button("scale", _("Scale"), function()
                     self.scale_factor = self._scale_to_fit and 1 or 0
                     self._scale_to_fit = not self._scale_to_fit
@@ -207,7 +236,7 @@ function CapturedChartViewer:replaceToolbar()
                 standard_button("next", _("›"), function()
                     self:stepRow(1)
                 end),
-                standard_button("legend", _("Legend"), function()
+                standard_button("legend", _("Key"), function()
                     self:viewLegend()
                 end),
                 standard_button("expand", _("More"), function()
@@ -220,6 +249,7 @@ function CapturedChartViewer:replaceToolbar()
     else
         button_width = math.floor((self.width - 2 * self.button_padding) / 3)
         buttons = {
+            status_row,
             {
                 standard_button("scale", self._scale_to_fit and _("Original size") or _("Scale"), function()
                     self.scale_factor = self._scale_to_fit and 1 or 0
@@ -282,6 +312,20 @@ function CapturedChartViewer:replaceToolbar()
     }
 end
 
+-- ButtonTable callbacks may update/rebuild the image while a tap is still
+-- propagating. Never let a tap in the toolbar area fall through to
+-- ImageViewer:onTap(), which toggles the toolbar and can make repeated row
+-- presses appear to activate a different control.
+function CapturedChartViewer:onTap(_, ges)
+    if self.buttons_visible and self.button_container then
+        local toolbar_height = self.button_container:getSize().h
+        if ges.pos.y >= Screen:getHeight() - toolbar_height - Screen:scaleBySize(4) then
+            return true
+        end
+    end
+    return ImageViewer.onTap(self, _, ges)
+end
+
 function CapturedChartViewer:doneCount()
     local count = 0
     for _, done in pairs(self.state.done_rows or {}) do
@@ -295,6 +339,20 @@ end
 function CapturedChartViewer:updateRowStatus()
     if not self.button_table then
         return
+    end
+    local status_bar = self.button_table:getButtonById("chart_status")
+    if status_bar then
+        local time_text = os.date("%H:%M")
+        local battery_text = ""
+        if Device:hasBattery() then
+            local ok, capacity = pcall(function()
+                return Device:getPowerDevice():getCapacity()
+            end)
+            if ok and type(capacity) == "number" then
+                battery_text = T(_(" · Battery %1%"), math.floor(capacity + 0.5))
+            end
+        end
+        status_bar:setText(time_text .. battery_text, status_bar.width)
     end
     local status = self.button_table:getButtonById("row_status")
     if status then
