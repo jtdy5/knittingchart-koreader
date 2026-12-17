@@ -89,13 +89,16 @@ function ChartImageProcessor.analyze(image)
         local min_w = math.floor(width * 0.20)
         local min_h = math.floor(height * 0.20)
         if rect.w >= min_w and rect.h >= min_h then
-            local pad = math.max(1, math.floor(math.min(width, height) * 0.002))
+            -- Keep the printed stitch numbers and row labels outside the
+            -- grid. A tight border-only crop makes chart navigation harder.
+            local pad_x = math.max(2, math.floor(width * 0.06))
+            local pad_y = math.max(2, math.floor(height * 0.05))
             local right = rect.x + rect.w
             local bottom = rect.y + rect.h
-            rect.x = clamp(rect.x - pad, 0, width - 1)
-            rect.y = clamp(rect.y - pad, 0, height - 1)
-            right = clamp(right + pad, rect.x + 1, width)
-            bottom = clamp(bottom + pad, rect.y + 1, height)
+            rect.x = clamp(rect.x - pad_x, 0, width - 1)
+            rect.y = clamp(rect.y - pad_y, 0, height - 1)
+            right = clamp(right + pad_x, rect.x + 1, width)
+            bottom = clamp(bottom + pad_y, rect.y + 1, height)
             rect.w = right - rect.x
             rect.h = bottom - rect.y
             detected = true
@@ -143,8 +146,11 @@ function ChartImageProcessor.render(source, rect, total_rows, current_row)
     local row_bottom = math.floor(height * (total_rows - current_row + 1) / total_rows) - 1
     row_bottom = clamp(row_bottom, row_top, height - 1)
     local row_height = row_bottom - row_top + 1
-    local thickness = math.max(1, math.floor(math.min(width, height) / 500))
-    thickness = math.min(thickness, row_height)
+    -- A thicker four-sided outline is easier to spot on e-ink than the
+    -- previous hairline border. Keep it at the row edges so symbols remain
+    -- unobscured; use a minimum of two pixels on typical chart crops.
+    local thickness = math.max(2, math.floor(math.min(width, height) / 260))
+    thickness = math.min(thickness, math.max(1, math.floor(row_height / 3)))
 
     image:paintRect(0, row_top, width, thickness, Blitbuffer.COLOR_BLACK)
     image:paintRect(0, math.max(row_top, row_bottom - thickness + 1),
