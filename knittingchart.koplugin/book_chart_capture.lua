@@ -8,6 +8,7 @@ built-in panel zoom feature.
 
 local ImageViewer = require("ui/widget/imageviewer")
 local UIManager = require("ui/uimanager")
+local util = require("util")
 local _ = require("gettext")
 
 local BookChartCapture = {}
@@ -63,8 +64,7 @@ function BookChartCapture.capture(ui, gesture)
         -- drawPagePart returns a cached page image owned by KOReader.
         image_disposable = false
     else
-        local extension = (document.file or ""):match("%.([^%.\/]+)$")
-        extension = extension and extension:lower() or ""
+        local extension = util.getFileNameSuffix(document.file):lower()
         if extension ~= "epub" and extension ~= "epub3" then
             return nil, _("Direct chart capture currently supports EPUB and PDF books.")
         end
