@@ -189,6 +189,27 @@ function BookChartCapture.capture(ui, gesture)
         end
         native_rect = rect
 
+        -- KOReader's panel detector often returns only the chart grid itself.
+        -- Extend the render region to the right and bottom so printed row and
+        -- stitch numbers outside the grid remain in the captured bitmap.
+        if document.getNativePageDimensions then
+            local dims_ok, dimensions = pcall(
+                document.getNativePageDimensions, document, position.page
+            )
+            if dims_ok and dimensions and dimensions.w and dimensions.h then
+                local page_w, page_h = dimensions.w, dimensions.h
+                local x = rect.x or rect.x0 or 0
+                local y = rect.y or rect.y0 or 0
+                local w = rect.w or ((rect.x1 or x) - x)
+                local h = rect.h or ((rect.y1 or y) - y)
+                local right = math.min(page_w, x + w + page_w * 0.09)
+                local bottom = math.min(page_h, y + h + page_h * 0.09)
+                local left = math.max(0, x - page_w * 0.015)
+                local top = math.max(0, y - page_h * 0.015)
+                rect = { x = left, y = top, w = right - left, h = bottom - top }
+            end
+        end
+
         local draw_ok
         draw_ok, image, rotated = pcall(document.drawPagePart, document, position.page, rect, 0)
         if not draw_ok or not image then
