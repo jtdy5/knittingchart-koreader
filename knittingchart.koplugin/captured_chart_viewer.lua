@@ -199,11 +199,14 @@ function CapturedChartViewer:updateRowStatus()
     end
     local status = self.button_table:getButtonById("row_status")
     if status then
-        status:setText(
-            T(_("Row %1 / %2 · %3 done"), self.state.current_row,
-                self.state.total_rows, self:doneCount()),
-            status.width
-        )
+        local label
+        if self.compact_mode then
+            label = T(_("%1/%2"), self.state.current_row, self.state.total_rows)
+        else
+            label = T(_("Row %1 / %2 · %3 done"), self.state.current_row,
+                self.state.total_rows, self:doneCount())
+        end
+        status:setText(label, status.width)
     end
     local done_button = self.button_table:getButtonById("row_done")
     if done_button then
