@@ -118,14 +118,22 @@ function KnittingChart:onLegendScreenshotTap(gesture)
     local first = self.legend_screenshot_first
     self.legend_screenshot_first = nil
     self.legend_screenshot_mode = false
-    local ok, err = BookChartCapture.openManualLegendScreenshot(
-        self.ui, first, position
-    )
-    if not ok then
-        UIManager:show(InfoMessage:new{
-            text = T(_("Could not capture legend area:\n%1"), err or _("Unknown error")),
-        })
-    end
+    -- The reader's pull-down menu can briefly remain over the PDF after the
+    -- menu action is selected. Wait for it to disappear before rendering the
+    -- selected legend region, so the captured key is not obscured.
+    UIManager:show(InfoMessage:new{
+        text = _("Waiting briefly for the reader menu to close before capturing the legend…"),
+    })
+    UIManager:scheduleIn(2, function()
+        local ok, err = BookChartCapture.openManualLegendScreenshot(
+            self.ui, first, position
+        )
+        if not ok then
+            UIManager:show(InfoMessage:new{
+                text = T(_("Could not capture legend area:\n%1"), err or _("Unknown error")),
+            })
+        end
+    end)
     return true
 end
 
