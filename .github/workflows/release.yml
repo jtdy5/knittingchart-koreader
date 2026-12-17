@@ -62,7 +62,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: knittingchart-koreader-installable
-          path: installable/knittingchart.koplugin/**
+          path: installable/
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
