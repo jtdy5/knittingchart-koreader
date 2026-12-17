@@ -1,0 +1,76 @@
+--[[--
+Persist progress and a user-editable legend for captured chart images.
+]]
+
+local DataStorage = require("datastorage")
+local LuaSettings = require("luasettings")
+local lfs = require("libs/libkoreader-lfs")
+local bit = require("bit")
+
+local CapturedChartState = {}
+
+local function state_dir()
+    local dir = DataStorage:getSettingsDir() .. "/knittingchart"
+    if lfs.attributes(dir, "mode") ~= "directory" then
+        lfs.mkdir(dir)
+    end
+    return dir
+end
+
+local function hash_key(value)
+    local hash = 2166136261
+    value = tostring(value or "chart")
+    for i = 1, #value do
+        hash = bit.tobit(bit.bxor(hash, value:byte(i)) * 16777619)
+    end
+    return string.format("%08x", hash)
+end
+
+local function state_path(chart_id)
+    return state_dir() .. "/captured-" .. hash_key(chart_id) .. ".lua"
+end
+
+function CapturedChartState.load(chart_id, suggested_rows, suggested_legend)
+    local path = state_path(chart_id)
+    if lfs.attributes(path, "mode") ~= "file" then
+        return {
+            total_rows = suggested_rows or 20,
+            current_row = 1,
+            done_rows = {},
+            glossary = suggested_legend or "",
+        }
+    end
+
+    local settings = LuaSettings:open(path)
+    local state = {
+        total_rows = settings:readSetting("total_rows") or suggested_rows or 20,
+        current_row = settings:readSetting("current_row") or 1,
+        done_rows = settings:readSetting("done_rows") or {},
+        glossary = settings:readSetting("glossary") or suggested_legend or "",
+    }
+    settings:close()
+
+    if type(state.total_rows) ~= "number" or state.total_rows < 1 then
+        state.total_rows = suggested_rows or 20
+    end
+    if type(state.current_row) ~= "number" then
+        state.current_row = 1
+    end
+    if type(state.done_rows) ~= "table" then
+        state.done_rows = {}
+    end
+    state.current_row = math.max(1, math.min(state.current_row, state.total_rows))
+    return state
+end
+
+function CapturedChartState.save(chart_id, state)
+    local settings = LuaSettings:open(state_path(chart_id))
+    settings:saveSetting("total_rows", state.total_rows)
+    settings:saveSetting("current_row", state.current_row)
+    settings:saveSetting("done_rows", state.done_rows or {})
+    settings:saveSetting("glossary", state.glossary or "")
+    settings:flush()
+    settings:close()
+end
+
+return CapturedChartState
