@@ -75,10 +75,14 @@ local function make_chart_id(document, position, rect, image)
         tostring(position.page or 0),
     }
     if rect then
-        table.insert(parts, tostring(math.floor(rect.x0 or rect.x or 0)))
-        table.insert(parts, tostring(math.floor(rect.y0 or rect.y or 0)))
-        table.insert(parts, tostring(math.floor(rect.x1 or 0)))
-        table.insert(parts, tostring(math.floor(rect.y1 or 0)))
+        local x = rect.x0 or rect.x or 0
+        local y = rect.y0 or rect.y or 0
+        local width = rect.w or ((rect.x1 or x) - x)
+        local height = rect.h or ((rect.y1 or y) - y)
+        table.insert(parts, tostring(math.floor(x)))
+        table.insert(parts, tostring(math.floor(y)))
+        table.insert(parts, tostring(math.floor(width)))
+        table.insert(parts, tostring(math.floor(height)))
     else
         local width = image:getWidth()
         local height = image:getHeight()
