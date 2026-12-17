@@ -53,6 +53,66 @@ local function make_chart_id(document, position, rect, image)
     return table.concat(parts, "|")
 end
 
+-- Manually capture a rectangular PDF page area with two taps. This is
+-- independent of text extraction, so vector-drawn stitch symbols are kept.
+function BookChartCapture.openManualLegendScreenshot(ui, first, second)
+    if not ui or not ui.document or not ui.document.drawPagePart then
+        return nil, _("The current document cannot render a selected page area.")
+    end
+    if first.page ~= second.page then
+        return nil, _("Both corners must be on the same PDF page. Please try again.")
+    end
+
+    local document = ui.document
+    local x1, x2 = math.min(first.x, second.x), math.max(first.x, second.x)
+    local y1, y2 = math.min(first.y, second.y), math.max(first.y, second.y)
+    local width, height = x2 - x1, y2 - y1
+    if width < 24 or height < 24 then
+        return nil, _("The selected area is too small. Select the full legend with two farther-apart taps.")
+    end
+
+    if document.getNativePageDimensions then
+        local ok, dims = pcall(document.getNativePageDimensions, document, first.page)
+        if ok and dims then
+            x1 = math.max(0, x1)
+            y1 = math.max(0, y1)
+            x2 = math.min(dims.w or x2, x2)
+            y2 = math.min(dims.h or y2, y2)
+            width, height = x2 - x1, y2 - y1
+        end
+    end
+
+    local render_ok, image, rotated = pcall(
+        document.drawPagePart,
+        document,
+        first.page,
+        { x = x1, y = y1, w = width, h = height },
+        first.rotation or 0
+    )
+    if not render_ok or not image then
+        return nil, _("KOReader could not render the selected legend area.")
+    end
+
+    local ImageViewer = require("ui/widget/imageviewer")
+    local viewer_ok, viewer = pcall(function()
+        return ImageViewer:new{
+            image = image,
+            image_disposable = false, -- KOReader owns this cached page tile.
+            modal = true,
+            fullscreen = true,
+            with_title_bar = true,
+            title_text = _("Captured chart legend"),
+            buttons_visible = true,
+            rotated = rotated,
+        }
+    end)
+    if not viewer_ok then
+        return nil, tostring(viewer)
+    end
+    UIManager:show(viewer)
+    return true
+end
+
 function BookChartCapture.capture(ui, gesture)
     if not ui or not ui.document or not gesture or not gesture.pos then
         return nil, _("No document position was selected.")
