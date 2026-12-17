@@ -1,8 +1,10 @@
 local DocumentRegistry = require("document/documentregistry")
 local Device = require("device")
+local Screen = Device.screen
 local InfoMessage = require("ui/widget/infomessage")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
+local ImageViewer = require("ui/widget/imageviewer")
 local util = require("util")
 local _ = require("gettext")
 local T = require("ffi/util").template
@@ -72,6 +74,53 @@ function KnittingChart:onReaderReady()
     self.capture_zone_registered = true
 end
 
+function KnittingChart:capturePageScreenshot()
+    if not self.ui or not self.ui.document then
+        return
+    end
+
+    local screenshot_dir = self.ui.screenshot
+        and self.ui.screenshot:getScreenshotDir()
+    if not screenshot_dir then
+        UIManager:show(InfoMessage:new{
+            text = _("KOReader's screenshot folder is unavailable."),
+        })
+        return
+    end
+    util.makePath(screenshot_dir)
+    local filename = os.date(screenshot_dir
+        .. "/KnittingKey_%Y-%m-%d_%H%M%S.png")
+
+    -- Capture the currently displayed reader screen, then open that exact
+    -- image immediately in an ImageViewer (KOReader's Quick Look equivalent).
+    local ok, err = pcall(Screen.shot, Screen, filename)
+    if not ok then
+        UIManager:show(InfoMessage:new{
+            text = T(_("Could not take screenshot: %1"), tostring(err)),
+        })
+        return
+    end
+
+    local viewer_ok, viewer = pcall(function()
+        return ImageViewer:new{
+            file = filename,
+            modal = true,
+            with_title_bar = true,
+            title_text = _("Captured page screenshot"),
+            buttons_visible = true,
+            fullscreen = true,
+        }
+    end)
+    if not viewer_ok then
+        UIManager:show(InfoMessage:new{
+            text = T(_("Screenshot saved, but Quick Look could not open it: %1"),
+                tostring(viewer)),
+        })
+        return
+    end
+    UIManager:show(viewer)
+end
+
 function KnittingChart:addToMainMenu(menu_items)
     local extension = self.ui and self.ui.document
         and util.getFileNameSuffix(self.ui.document.file):lower() or ""
@@ -100,6 +149,17 @@ function KnittingChart:addToMainMenu(menu_items)
         callback = capture_callback,
     }
 
+    local function screenshot_callback()
+        self:capturePageScreenshot()
+    end
+    menu_items.knittingchart_screenshot = {
+        text = _("Screenshot page → Quick Look"),
+        enabled_func = function()
+            return self.ui and self.ui.document ~= nil
+        end,
+        callback = screenshot_callback,
+    }
+
     -- Also expose capture in Document settings, close to the typography and
     -- font-size controls, so the feature is quicker to reach while reading.
     local document_settings = menu_items.document_settings
@@ -110,6 +170,13 @@ function KnittingChart:addToMainMenu(menu_items)
                 return supported
             end,
             callback = capture_callback,
+        })
+        table.insert(document_settings.sub_item_table, 2, {
+            text = _("Screenshot page → Quick Look"),
+            enabled_func = function()
+                return self.ui and self.ui.document ~= nil
+            end,
+            callback = screenshot_callback,
         })
     end
 end
