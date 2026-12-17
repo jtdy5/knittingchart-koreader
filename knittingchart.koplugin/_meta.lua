@@ -2,9 +2,9 @@ local _ = require("gettext")
 return {
     fullname = _("Knitting chart"),
     description = _(
-        "Capture and track knitting charts from EPUB and PDF books, with row tracking, manual page screenshots, and border controls."
+        "Capture and track knitting charts from EPUB and PDF books, with row tracking, manual legend-area screenshots, and border controls."
     ),
     author = "knittingchart-koreader contributors",
-    version = "0.4.5",
+    version = "0.4.6",
     url = "https://github.com/jtdy5/knittingchart-koreader",
 }
