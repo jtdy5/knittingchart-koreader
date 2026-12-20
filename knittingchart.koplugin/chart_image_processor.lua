@@ -8,6 +8,7 @@ and lets the user adjust the four crop edges manually.
 ]]
 
 local Blitbuffer = require("ffi/blitbuffer")
+local SymbolRecognizer = require("pdf_symbol_recognizer")
 
 local ChartImageProcessor = {}
 
@@ -117,11 +118,35 @@ function ChartImageProcessor.analyze(image)
         end
     end
 
+    -- Recognise cell glyphs only when a plausible grid exists. The
+    -- classifier is intentionally conservative and returns confidence values;
+    -- it never silently turns an uncertain glyph into a knitting instruction.
+    local symbol_cells = {}
+    if #horizontal >= 3 and #vertical >= 3
+        and (#horizontal - 1) * (#vertical - 1) <= 5000 then
+        for ri = 1, #horizontal - 1 do
+            local row = {}
+            local y1, y2 = horizontal[ri], horizontal[ri + 1]
+            for ci = 1, #vertical - 1 do
+                local x1, x2 = vertical[ci], vertical[ci + 1]
+                local kind, confidence = SymbolRecognizer.classify(
+                    image, x1 + 2, y1 + 2,
+                    math.max(1, x2 - x1 - 4), math.max(1, y2 - y1 - 4)
+                )
+                row[ci] = { kind = kind, confidence = confidence }
+            end
+            symbol_cells[ri] = row
+        end
+    end
+
     return {
         rect = rect,
         detected = detected,
         horizontal_lines = #horizontal,
         vertical_lines = #vertical,
+        grid_rows = math.max(0, #horizontal - 1),
+        grid_columns = math.max(0, #vertical - 1),
+        symbol_cells = symbol_cells,
         suggested_rows = row_count,
         -- Keep the actual detected grid coordinates in source-image space.
         -- The crop includes padding for printed labels, so the grid is not
