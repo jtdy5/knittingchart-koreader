@@ -158,7 +158,7 @@ function ChartImageProcessor.analyze(image)
     }
 end
 
-function ChartImageProcessor.render(source, rect, total_rows, current_row, detection)
+function ChartImageProcessor.render(source, rect, total_rows, current_row, detection, current_stitch, total_stitches)
     local width = clamp(math.floor(rect.w), 1, source:getWidth())
     local height = clamp(math.floor(rect.h), 1, source:getHeight())
     local x = clamp(math.floor(rect.x), 0, source:getWidth() - width)
@@ -242,6 +242,31 @@ function ChartImageProcessor.render(source, rect, total_rows, current_row, detec
         image:paintRect(grid_left, row_top, thickness, row_height, Blitbuffer.COLOR_BLACK)
         image:paintRect(math.max(grid_left, grid_right - thickness + 1),
             row_top, thickness, row_height, Blitbuffer.COLOR_BLACK)
+    end
+
+    -- Mark the active stitch cell when the PDF grid has usable vertical
+    -- boundaries. Knitting charts conventionally start at the right edge.
+    current_stitch = math.max(1, math.floor(current_stitch or 1))
+    total_stitches = math.max(1, math.floor(total_stitches or (#vertical - 1)))
+    if #vertical >= 3 and #horizontal >= 3 and current_stitch <= total_stitches then
+        local col_index = #vertical - current_stitch
+        if col_index >= 1 and col_index < #vertical then
+            local sx1, sx2 = vertical[col_index] - x, vertical[col_index + 1] - x
+            local row_index = #horizontal - current_row
+            if row_index >= 1 and row_index < #horizontal then
+                local sy1, sy2 = horizontal[row_index] - y, horizontal[row_index + 1] - y
+                sx1, sx2 = clamp(sx1, grid_left, grid_right), clamp(sx2, grid_left, grid_right)
+                sy1, sy2 = clamp(sy1, grid_top, grid_bottom), clamp(sy2, grid_top, grid_bottom)
+                local cw, ch = sx2 - sx1, sy2 - sy1
+                if cw > 3 and ch > 3 then
+                    local t = math.max(1, math.floor(math.min(cw, ch) / 9))
+                    image:paintRect(sx1 + 1, sy1 + 1, cw - 2, t, Blitbuffer.COLOR_BLACK)
+                    image:paintRect(sx1 + 1, sy2 - t - 1, cw - 2, t, Blitbuffer.COLOR_BLACK)
+                    image:paintRect(sx1 + 1, sy1 + 1, t, ch - 2, Blitbuffer.COLOR_BLACK)
+                    image:paintRect(sx2 - t - 1, sy1 + 1, t, ch - 2, Blitbuffer.COLOR_BLACK)
+                end
+            end
+        end
     end
 
     return image
