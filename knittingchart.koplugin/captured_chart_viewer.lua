@@ -15,7 +15,6 @@ local CenterContainer = require("ui/widget/container/centercontainer")
 local Geom = require("ui/geometry")
 local InputDialog = require("ui/widget/inputdialog")
 local TextViewer = require("ui/widget/textviewer")
-local FloatingLegend = require("floating_legend")
 local SpinWidget = require("ui/widget/spinwidget")
 local UIManager = require("ui/uimanager")
 local _ = require("gettext")
@@ -61,13 +60,12 @@ function CapturedChartViewer:init()
         self.suggested_rows or self.detection.suggested_rows,
         self.suggested_legend
     )
-    if self.legend_image_path then
-        self.state.legend_image = self.legend_image_path
+    if self.detection.grid_columns and self.detection.grid_columns > 0 then
+        self.state.total_stitches = self.detection.grid_columns
+        self.state.current_stitch = clamp(self.state.current_stitch or 1, 1, self.state.total_stitches)
         CapturedChartState.save(self.chart_id, self.state)
     end
-
     self.legend_visible = false
-    self.floating_legend = nil
     self.image = self:renderTrackedImage()
     self.image_disposable = true
     -- Keep row and legend controls visible on first open. Tapping the image
@@ -199,24 +197,33 @@ function CapturedChartViewer:replaceToolbar()
                 end),
             },
             {
-                standard_button("previous", _("Previous row"), function()
+                standard_button("previous", _("Prev row"), function()
                     self:stepRow(-1)
-                end),
-                standard_button("row_status", "", function() end),
+                end, math.floor((self.width - 2 * self.button_padding) / 5)),
+                standard_button("prev_stitch", _("‹ Stitch"), function()
+                    self:stepStitch(-1)
+                end, math.floor((self.width - 2 * self.button_padding) / 5)),
+                standard_button("row_status", "", function() end, math.floor((self.width - 2 * self.button_padding) / 5)),
+                standard_button("next_stitch", _("Stitch ›"), function()
+                    self:stepStitch(1)
+                end, math.floor((self.width - 2 * self.button_padding) / 5)),
                 standard_button("next", _("Next row"), function()
                     self:stepRow(1)
-                end),
+                end, math.floor((self.width - 2 * self.button_padding) / 5)),
             },
             {
                 standard_button("row_done", _("Mark row done"), function()
                     self:toggleRowDone()
-                end, math.floor((self.width - 2 * self.button_padding) / 5)),
+                end, math.floor((self.width - 2 * self.button_padding) / 6)),
                 standard_button("rows", _("Rows"), function()
                     self:editRowCount()
-                end, math.floor((self.width - 2 * self.button_padding) / 5)),
-                standard_button("legend", _("Legend"), function()
+                end, math.floor((self.width - 2 * self.button_padding) / 6)),
+                standard_button("repeats", _("Repeats"), function()
+                    self:editRepeatCount()
+                end, math.floor((self.width - 2 * self.button_padding) / 6)),
+                standard_button("legend", _("Symbols"), function()
                     self:viewLegend()
-                end, math.floor((self.width - 2 * self.button_padding) / 5)),
+                end, math.floor((self.width - 2 * self.button_padding) / 6)),
                 standard_button("borders", _("Borders"), function()
                     self:showBorderMenu()
                 end, math.floor((self.width - 2 * self.button_padding) / 5)),
@@ -313,8 +320,10 @@ function CapturedChartViewer:updateRowStatus()
         if self.compact_mode then
             label = T(_("%1/%2"), self.state.current_row, self.state.total_rows)
         else
-            label = T(_("Row %1 / %2 · %3 done"), self.state.current_row,
-                self.state.total_rows, self:doneCount())
+            label = T(_("R%1/%2 · S%3/%4 · Rep %5/%6"),
+                self.state.current_row, self.state.total_rows,
+                self.state.current_stitch or 1, self.state.total_stitches or 1,
+                self.state.current_repeat or 1, self.state.target_repeats or 1)
         end
         status:setText(label, status.width)
     end
@@ -348,7 +357,9 @@ function CapturedChartViewer:renderTrackedImage()
         self.crop_rect,
         self.state.total_rows,
         self.state.current_row,
-        self.detection
+        self.detection,
+        self.state.current_stitch,
+        self.state.total_stitches
     )
 
     return chart_image
@@ -370,6 +381,17 @@ function CapturedChartViewer:stepRow(delta)
         1,
         self.state.total_rows
     )
+    self.state.current_stitch = 1
+    self:saveState()
+    self:refreshTrackedImage()
+end
+
+function CapturedChartViewer:stepStitch(delta)
+    self.state.current_stitch = clamp(
+        (self.state.current_stitch or 1) + delta,
+        1,
+        self.state.total_stitches or 1
+    )
     self:saveState()
     self:refreshTrackedImage()
 end
@@ -382,10 +404,37 @@ function CapturedChartViewer:toggleRowDone()
         self.state.done_rows[key] = true
         if self.state.current_row < self.state.total_rows then
             self.state.current_row = self.state.current_row + 1
+            self.state.current_stitch = 1
+        elseif self.state.current_repeat < self.state.target_repeats then
+            self.state.current_repeat = self.state.current_repeat + 1
+            self.state.current_row = 1
+            self.state.current_stitch = 1
+            self.state.done_rows = {}
         end
     end
     self:saveState()
     self:refreshTrackedImage()
+end
+
+function CapturedChartViewer:editRepeatCount()
+    UIManager:show(SpinWidget:new{
+        title_text = _("Vertical chart repeats"),
+        info_text = _("Set how many times to work this chart from bottom to top."),
+        value = self.state.target_repeats or 1,
+        value_min = 1,
+        value_max = 999,
+        value_step = 1,
+        value_hold_step = 5,
+        precision = "%d",
+        callback = function(widget)
+            self.state.target_repeats = math.max(1, math.floor(widget.value))
+            self.state.current_repeat = math.min(
+                self.state.current_repeat or 1, self.state.target_repeats
+            )
+            self:saveState()
+            self:updateRowStatus()
+        end,
+    })
 end
 
 function CapturedChartViewer:editRowCount()
@@ -415,46 +464,46 @@ function CapturedChartViewer:editRowCount()
 end
 
 function CapturedChartViewer:viewLegend()
-    local image_path = self.state.legend_image
-    if image_path then
-        local lfs = require("libs/libkoreader-lfs")
-        if lfs.attributes(image_path, "mode") == "file" then
-            if self.floating_legend then
-                UIManager:close(self.floating_legend)
-                self.floating_legend = nil
-            else
-                self.floating_legend = FloatingLegend:new{
-                    file = image_path,
-                    on_close = function()
-                        self.floating_legend = nil
-                        self:updateRowStatus()
-                    end,
-                }
-                UIManager:show(self.floating_legend)
-            end
-            self.legend_visible = self.floating_legend ~= nil
-            self:updateRowStatus()
-            return
+    local lines = {
+        _("PDF symbol recognition (experimental)"),
+        _("Detected shapes are suggestions, not guaranteed stitch meanings."),
+        "",
+    }
+    local counts = {}
+    local cells = self.detection.symbol_cells or {}
+    local Recognizer = require("pdf_symbol_recognizer")
+    for _, row in ipairs(cells) do
+        for _, cell in ipairs(row) do
+            local kind = cell.kind or "unknown"
+            counts[kind] = (counts[kind] or 0) + 1
         end
     end
-
-    local text = self.state.glossary or ""
-    if text == "" then
-        text = _(
-            "No chart legend was detected automatically. Use Edit glossary to enter the symbols and meanings from the pattern."
-        )
+    local order = { "empty", "cross", "slash", "backslash", "x_diagonals",
+        "horizontal", "vertical", "dot", "unknown" }
+    for _, kind in ipairs(order) do
+        if counts[kind] then
+            table.insert(lines, T(_("%1 · %2 cells — %3"),
+                kind, counts[kind], Recognizer.describe(kind)))
+        end
     end
-
+    if #cells == 0 then
+        table.insert(lines, _("No reliable cell grid was detected. Adjust chart borders and try again."))
+    end
+    if self.state.glossary and self.state.glossary ~= "" then
+        table.insert(lines, "")
+        table.insert(lines, _("Pattern-specific notes:"))
+        table.insert(lines, self.state.glossary)
+    end
     local viewer
     viewer = TextViewer:new{
-        title = _("Chart legend / glossary"),
-        text = text,
+        title = _("Recognised chart symbols"),
+        text = table.concat(lines, "\n"),
         text_type = "general",
         alignment = "left",
         buttons_table = {
             {
                 {
-                    text = _("Edit glossary"),
+                    text = _("Edit pattern key"),
                     callback = function()
                         UIManager:close(viewer)
                         self:editLegend()
@@ -603,10 +652,6 @@ function CapturedChartViewer:adjustBorder(edge)
 end
 
 function CapturedChartViewer:onCloseWidget()
-    if self.floating_legend then
-        UIManager:close(self.floating_legend)
-        self.floating_legend = nil
-    end
     ImageViewer.onCloseWidget(self)
     if self.source_image and self.source_image_disposable and self.source_image.free then
         self.source_image:free()
