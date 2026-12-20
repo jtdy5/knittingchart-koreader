@@ -30,7 +30,7 @@ function Recognizer.classify(image, x, y, w, h)
     if w < 5 or h < 5 then
         return "unknown", 0
     end
-    local samples =  nine and 9 or 9
+    local samples = 9
     local ink, diag_a, diag_b, horizontal, vertical = 0, 0, 0, 0, 0
     local center_ink = 0
     local total = samples * samples
