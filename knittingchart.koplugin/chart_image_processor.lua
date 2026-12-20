@@ -123,7 +123,7 @@ function ChartImageProcessor.analyze(image)
     -- it never silently turns an uncertain glyph into a knitting instruction.
     local symbol_cells = {}
     if #horizontal >= 3 and #vertical >= 3
-        and (#horizontal - 1) * (#vertical - 1) <= 5000 then
+        and (#horizontal - 1) * (#vertical - 1) <= 1200 then
         for ri = 1, #horizontal - 1 do
             local row = {}
             local y1, y2 = horizontal[ri], horizontal[ri + 1]
