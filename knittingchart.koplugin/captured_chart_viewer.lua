@@ -626,53 +626,59 @@ end
 function CapturedChartViewer:onHoldRelease(_, ges)
     local start = self._hold_start_pos
     self._hold_start_pos = nil
-    if start then
-        local dx, dy = ges.pos.x - start.x, ges.pos.y - start.y
-        if math.abs(dx) < self.pan_threshold and math.abs(dy) < self.pan_threshold then
-            self._panning = false
-            local dimen = self._image_wg and self._image_wg.dimen
-            if dimen and dimen.w > 0 and dimen.h > 0
-                and ges.pos.x >= dimen.x and ges.pos.x <= dimen.x + dimen.w
-                and ges.pos.y >= dimen.y and ges.pos.y <= dimen.y + dimen.h then
-                local px = (ges.pos.x - dimen.x) / dimen.w
-                local py = (ges.pos.y - dimen.y) / dimen.h
-                local grid_rows = self.detection.grid_rows or 0
-                local grid_cols = self.detection.grid_columns or 0
-                if grid_rows > 0 and grid_cols > 0 then
-                    local row = clamp(math.floor((1 - py) * grid_rows) + 1, 1, grid_rows)
-                    local stitch = clamp(math.floor((1 - px) * grid_cols) + 1, 1, grid_cols)
-                    local cell_row = grid_rows - row + 1
-                    local cell_col = grid_cols - stitch + 1
-                    local cell = self.detection.symbol_cells
-                        and self.detection.symbol_cells[cell_row]
-                        and self.detection.symbol_cells[cell_row][cell_col]
-                    local key = tostring(row) .. ":" .. tostring(stitch)
-                    local override = self.state.cell_overrides[key]
-                    if override then
-                        self:showCellExplanation(row, stitch, "unknown", 1)
-                    elseif cell then
-                        self:showCellExplanation(row, stitch, cell.kind, cell.confidence)
-                    else
-                        self:showCellExplanation(row, stitch, "unknown", 0)
-                    end
-                    return true
-                end
-            end
-            self.dithered = true
-            UIManager:setDirty(nil, "full", nil, true)
+    if not start then return ImageViewer.onHoldRelease(self, _, ges) end
+
+    local dx, dy = ges.pos.x - start.x, ges.pos.y - start.y
+    local threshold = self.pan_threshold or Screen:scaleBySize(12)
+    if math.abs(dx) < threshold and math.abs(dy) < threshold then
+        self._panning = false
+        local dimen = self._image_wg and self._image_wg.dimen
+        if not dimen or not dimen.w or not dimen.h or dimen.w <= 0 or dimen.h <= 0 then
             return true
         end
+        local sx = (ges.pos.x - dimen.x) / dimen.w
+        local sy = (ges.pos.y - dimen.y) / dimen.h
+        if sx < 0 or sx > 1 or sy < 0 or sy > 1 then return true end
+
+        local horizontal = self.detection.horizontal_positions or {}
+        local vertical = self.detection.vertical_positions or {}
+        local rows, cols = #horizontal - 1, #vertical - 1
+        if rows < 1 or cols < 1 then return true end
+
+        -- Convert from the displayed cropped image to the source bitmap,
+        -- then find the actual grid cell. This excludes the printed margins.
+        local image_x = sx * self.crop_rect.w + self.crop_rect.x
+        local image_y = sy * self.crop_rect.h + self.crop_rect.y
+        local col_index, row_index
+        for i = 1, #vertical - 1 do
+            if image_x >= vertical[i] and image_x < vertical[i + 1] then
+                col_index = i
+                break
+            end
+        end
+        for i = 1, #horizontal - 1 do
+            if image_y >= horizontal[i] and image_y < horizontal[i + 1] then
+                row_index = i
+                break
+            end
+        end
+        if not row_index or not col_index then return true end
+
+        -- Charts are conventionally read from bottom to top and right to left.
+        local row = rows - row_index + 1
+        local stitch = cols - col_index + 1
+        local cell = self.detection.symbol_cells
+            and self.detection.symbol_cells[row_index]
+            and self.detection.symbol_cells[row_index][col_index]
+        self:showCellExplanation(row, stitch,
+            cell and cell.kind or "unknown",
+            cell and cell.confidence or 0)
+        return true
     end
-    self._panning = true
-    self._pan_relative_x = start and start.x or ges.pos.x
-    self._pan_relative_y = start and start.y or ges.pos.y
-    self._pan_relative_x = ges.pos.x - self._pan_relative_x
-    self._pan_relative_y = ges.pos.y - self._pan_relative_y
-    if math.abs(self._pan_relative_x) >= self.pan_threshold
-        or math.abs(self._pan_relative_y) >= self.pan_threshold then
-        self:panBy(-self._pan_relative_x, -self._pan_relative_y)
-    end
+
+    -- Movement while held is a pan, as in the stock ImageViewer.
     self._panning = false
+    self:panBy(-dx, -dy)
     return true
 end
 
