@@ -50,7 +50,10 @@ local LABELS = {
     x_diagonals = "Crossed diagonals (verify pattern key)",
     horizontal = "Horizontal bar (verify pattern key)",
     vertical = "Vertical bar (verify pattern key)",
-    dot = "Dot (often a special stitch; verify pattern key)",
+    dot = "Dot (bobble or special stitch; verify pattern key)",
+    yo = "Yarn over (YO)",
+    filled = "Purl on RS / knit on WS (or no-stitch area; check pattern key)",
+    plus = "Cross/plus symbol — check pattern key",
     unknown = "Unrecognised symbol — check the PDF legend",
 }
 
@@ -68,6 +71,7 @@ function Recognizer.classify(image, x, y, w, h)
     local samples = 9
     local ink, diag_a, diag_b, horizontal, vertical = 0, 0, 0, 0, 0
     local center_ink = 0
+    local ring_ink, ring_samples = 0, 0
     local total = samples * samples
     for sy = 1, samples do
         for sx = 1, samples do
@@ -80,19 +84,25 @@ function Recognizer.classify(image, x, y, w, h)
                 if math.abs(sy - math.floor((samples + 1) / 2)) <= 1 then horizontal = horizontal + 1 end
                 if math.abs(sx - math.floor((samples + 1) / 2)) <= 1 then vertical = vertical + 1 end
                 if math.abs(sx - 5) <= 1 and math.abs(sy - 5) <= 1 then center_ink = center_ink + 1 end
+                local radius = math.sqrt((sx - 5)^2 + (sy - 5)^2)
+                if radius >= 2.4 and radius <= 4.2 then ring_ink = ring_ink + 1 end
             end
+            local radius = math.sqrt((sx - 5)^2 + (sy - 5)^2)
+            if radius >= 2.4 and radius <= 4.2 then ring_samples = ring_samples + 1 end
         end
     end
     local density = ink / total
     if density < 0.035 then return "empty", 0.62 end
-    if density > 0.78 then return "unknown", 0.15 end
+    if density > 0.78 then return "filled", 0.68 end
 
     local a, b = diag_a / samples, diag_b / samples
     local hh, vv = horizontal / samples, vertical / samples
+    local ring_ratio = ring_samples > 0 and ring_ink / ring_samples or 0
+    if ring_ratio > 0.62 and center_ink <= 3 then return "yo", 0.72 end
     if a > 4.0 and b > 4.0 then return "cross", math.min(0.92, 0.55 + math.min(a,b) * 0.035) end
     if a > 4.2 and b < 2.4 then return "slash", math.min(0.88, 0.52 + a * 0.035) end
     if b > 4.2 and a < 2.4 then return "backslash", math.min(0.88, 0.52 + b * 0.035) end
-    if hh > 5.0 and vv > 5.0 and center_ink > 2 then return "cross", 0.58 end
+    if hh > 5.0 and vv > 5.0 and center_ink > 2 then return "plus", 0.60 end
     if hh > 5.0 and hh > vv * 1.35 then return "horizontal", 0.55 end
     if vv > 5.0 and vv > hh * 1.35 then return "vertical", 0.55 end
     if center_ink >= 2 and density < 0.22 then return "dot", 0.48 end
