@@ -60,3 +60,16 @@ The static check does not replace runtime testing on an actual KOReader device.
 ## License
 
 MIT — see LICENSE.
+
+
+### PDF symbol reference
+
+The built-in knitting symbol checklist and stitch descriptions are based on the
+Craft Yarn Council's *Knit Chart Symbols* standard:
+https://www.craftyarncouncil.com/standards/knit-chart-symbols
+
+Source: Craft Yarn Council, www.YarnStandards.com. Pattern-specific chart keys
+take precedence because publishers may use project-specific symbol variations.
+Automatic image matching is best-effort; review uncertain matches before
+following a knitting instruction.
+
