@@ -35,8 +35,8 @@ end
 -- symbols remain image-based, but printed legend descriptions/abbreviations
 -- can often be recovered from the same page.
 local function extract_pdf_page_text(document, page)
-    if not document.getPageTextBoxes then return "" end
-    local ok, data = pcall(document.getPageTextBoxes, document, page)
+    if not document.getTextBoxes then return "" end
+    local ok, data = pcall(document.getTextBoxes, document, page)
     if not ok or not data then return "" end
     local chunks, seen = {}, {}
     local function walk(value, depth)
