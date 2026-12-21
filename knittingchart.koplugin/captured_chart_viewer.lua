@@ -468,6 +468,7 @@ function CapturedChartViewer:viewLegend()
     local catalog = Recognizer.catalog()
     local rows = {}
     local current = {}
+    local dialog
     for i, entry in ipairs(catalog) do
         local selected = self.state.selected_symbols[entry.id] ~= false
         local mark = selected and "✓ " or "□ "
@@ -480,11 +481,8 @@ function CapturedChartViewer:viewLegend()
                 self:viewLegend()
             end,
         })
-        if #current == 1 then
+        if #current == 2 then
             rows[#rows + 1] = current
-            current = {}
-        else
-            rows[#rows] = current
             current = {}
         end
     end
@@ -499,7 +497,6 @@ function CapturedChartViewer:viewLegend()
             self:editLegend()
         end },
     }
-    local dialog
     dialog = ButtonDialog:new{
         title = _("Select knitting symbols"),
         buttons = rows,
