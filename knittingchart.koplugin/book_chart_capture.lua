@@ -31,6 +31,38 @@ local function get_title(document)
     return filename or _("Knitting chart")
 end
 
+-- Extract selectable PDF text when the engine exposes text boxes. Vector
+-- symbols remain image-based, but printed legend descriptions/abbreviations
+-- can often be recovered from the same page.
+local function extract_pdf_page_text(document, page)
+    if not document.getPageTextBoxes then return "" end
+    local ok, data = pcall(document.getPageTextBoxes, document, page)
+    if not ok or not data then return "" end
+    local chunks, seen = {}, {}
+    local function walk(value, depth)
+        if depth > 8 then return end
+        if type(value) == "string" then
+            local trimmed = value:gsub("^%s+", ""):gsub("%s+$", "")
+            if #trimmed > 1 and not seen[trimmed] then
+                seen[trimmed] = true
+                table.insert(chunks, trimmed)
+            end
+        elseif type(value) == "table" then
+            for key, child in pairs(value) do
+                if type(child) == "string" and
+                    (key == "text" or key == "content" or key == "str" or type(key) == "number") then
+                    walk(child, depth + 1)
+                elseif type(child) == "table" then
+                    walk(child, depth + 1)
+                end
+            end
+        end
+    end
+    walk(data, 0)
+    return table.concat(chunks, "\\n")
+end
+
+
 
 local function make_chart_id(document, position, rect, image)
     local parts = {
@@ -220,10 +252,9 @@ function BookChartCapture.capture(ui, gesture)
 
         -- drawPagePart returns a cached tile owned by KOReader.
         image_disposable = false
-        -- Automatic legend extraction is intentionally disabled. PDF symbol
-        -- boxes are often vector drawings rather than text; users can now
-        -- capture the visible legend themselves with the menu's Screenshot
-        -- page → Quick Look action.
+        -- Extract the printed legend text when the PDF has a text layer.
+        -- Scanned/image-only keys will remain empty and require corrections
+        -- through the symbol catalogue.
 
     else
         local extension = util.getFileNameSuffix(document.file):lower()
@@ -279,7 +310,8 @@ function BookChartCapture.capture(ui, gesture)
         crop_rect = detection.rect,
         chart_id = make_chart_id(document, position, native_rect, image),
         suggested_rows = detection.suggested_rows or 20,
-        suggested_legend = suggested_legend,
+        suggested_legend = document.is_pdf
+            and extract_pdf_page_text(document, position.page) or suggested_legend,
         legend_image_path = legend_image_path,
         reader_ui = ui,
         title_text = get_title(document) .. " — " .. _("Knitting chart"),
