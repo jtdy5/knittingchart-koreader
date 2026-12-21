@@ -49,6 +49,8 @@ function CapturedChartState.load(chart_id, suggested_rows, suggested_legend)
             target_repeats = 1,
             done_rows = {},
             glossary = suggested_legend or "",
+            selected_symbols = {},
+            cell_overrides = {},
             legend_image = nil,
         }
     end
@@ -63,6 +65,8 @@ function CapturedChartState.load(chart_id, suggested_rows, suggested_legend)
         target_repeats = settings:readSetting("target_repeats") or 1,
         done_rows = settings:readSetting("done_rows") or {},
         glossary = settings:readSetting("glossary") or suggested_legend or "",
+        selected_symbols = settings:readSetting("selected_symbols") or {},
+        cell_overrides = settings:readSetting("cell_overrides") or {},
         legend_image = settings:readSetting("legend_image"),
     }
     settings:close()
@@ -76,6 +80,8 @@ function CapturedChartState.load(chart_id, suggested_rows, suggested_legend)
     if type(state.done_rows) ~= "table" then
         state.done_rows = {}
     end
+    if type(state.selected_symbols) ~= "table" then state.selected_symbols = {} end
+    if type(state.cell_overrides) ~= "table" then state.cell_overrides = {} end
     state.current_row = math.max(1, math.min(state.current_row, state.total_rows))
     state.current_stitch = math.max(1, math.floor(tonumber(state.current_stitch) or 1))
     state.total_stitches = math.max(1, math.floor(tonumber(state.total_stitches) or 1))
@@ -95,6 +101,8 @@ function CapturedChartState.save(chart_id, state)
     settings:saveSetting("target_repeats", state.target_repeats or 1)
     settings:saveSetting("done_rows", state.done_rows or {})
     settings:saveSetting("glossary", state.glossary or "")
+    settings:saveSetting("selected_symbols", state.selected_symbols or {})
+    settings:saveSetting("cell_overrides", state.cell_overrides or {})
     settings:saveSetting("legend_image", state.legend_image)
     settings:flush()
     settings:close()
