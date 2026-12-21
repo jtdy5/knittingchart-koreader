@@ -464,56 +464,192 @@ function CapturedChartViewer:editRowCount()
 end
 
 function CapturedChartViewer:viewLegend()
-    local lines = {
-        _("PDF symbol recognition (experimental)"),
-        _("Detected shapes are suggestions, not guaranteed stitch meanings."),
-        "",
-    }
-    local counts = {}
-    local cells = self.detection.symbol_cells or {}
     local Recognizer = require("pdf_symbol_recognizer")
-    for _, row in ipairs(cells) do
-        for _, cell in ipairs(row) do
-            local kind = cell.kind or "unknown"
-            counts[kind] = (counts[kind] or 0) + 1
+    local catalog = Recognizer.catalog()
+    local rows = {}
+    local current = {}
+    for i, entry in ipairs(catalog) do
+        local selected = self.state.selected_symbols[entry.id] ~= false
+        local mark = selected and "✓ " or "□ "
+        table.insert(current, {
+            text = mark .. entry.symbol .. "  " .. entry.name,
+            callback = function()
+                self.state.selected_symbols[entry.id] = not selected
+                self:saveState()
+                UIManager:close(dialog)
+                self:viewLegend()
+            end,
+        })
+        if #current == 1 then
+            rows[#rows + 1] = current
+            current = {}
+        else
+            rows[#rows] = current
+            current = {}
         end
     end
-    local order = { "empty", "cross", "slash", "backslash", "x_diagonals",
-        "horizontal", "vertical", "dot", "unknown" }
-    for _, kind in ipairs(order) do
-        if counts[kind] then
-            table.insert(lines, T(_("%1 · %2 cells — %3"),
-                kind, counts[kind], Recognizer.describe(kind)))
-        end
-    end
-    if #cells == 0 then
-        table.insert(lines, _("No reliable cell grid was detected. Adjust chart borders and try again."))
-    end
-    if self.state.glossary and self.state.glossary ~= "" then
-        table.insert(lines, "")
-        table.insert(lines, _("Pattern-specific notes:"))
-        table.insert(lines, self.state.glossary)
-    end
-    local viewer
-    viewer = TextViewer:new{
-        title = _("Recognised chart symbols"),
-        text = table.concat(lines, "\n"),
+    if #current > 0 then rows[#rows + 1] = current end
+    rows[#rows + 1] = {
+        { text = _("View recognised PDF key text"), callback = function()
+            UIManager:close(dialog)
+            self:viewExtractedKey()
+        end },
+        { text = _("Edit pattern key"), callback = function()
+            UIManager:close(dialog)
+            self:editLegend()
+        end },
+    }
+    local dialog
+    dialog = ButtonDialog:new{
+        title = _("Select knitting symbols"),
+        buttons = rows,
+    }
+    UIManager:show(dialog)
+end
+
+function CapturedChartViewer:viewExtractedKey()
+    local Recognizer = require("pdf_symbol_recognizer")
+    local lines = {
+        _("PDF text extracted from this page (if available):"),
+        "",
+        self.state.glossary ~= "" and self.state.glossary
+            or _("No selectable legend text was found. Scanned PDF keys need manual entries."),
+        "",
+        _("Long-press a chart cell to see its recognised symbol or assign a correction."),
+    }
+    local viewer = TextViewer:new{
+        title = _("Pattern key"),
+        text = table.concat(lines, "\\n"),
         text_type = "general",
         alignment = "left",
-        buttons_table = {
-            {
-                {
-                    text = _("Edit pattern key"),
-                    callback = function()
-                        UIManager:close(viewer)
-                        self:editLegend()
-                    end,
-                },
-            },
-        },
         add_default_buttons = true,
     }
     UIManager:show(viewer)
+end
+
+function CapturedChartViewer:showCellExplanation(row, stitch, kind, confidence)
+    local Recognizer = require("pdf_symbol_recognizer")
+    local key = tostring(row) .. ":" .. tostring(stitch)
+    local override = self.state.cell_overrides[key]
+    local entry = override and Recognizer.getCatalogEntry(override)
+    local description = entry and entry.name or Recognizer.describe(kind)
+    local certainty = math.floor((confidence or 0) * 100 + 0.5)
+    local dialog
+    dialog = ButtonDialog:new{
+        title = T(_("Row %1 · Stitch %2"), row, stitch),
+        buttons = {
+            {
+                { text = description, enabled = false },
+            },
+            {
+                { text = T(_("Recognition confidence: %1%"), certainty), enabled = false },
+            },
+            {
+                { text = _("Assign / correct symbol"), callback = function()
+                    UIManager:close(dialog)
+                    self:chooseCellSymbol(row, stitch)
+                end },
+                { text = _("Set tracker here"), callback = function()
+                    UIManager:close(dialog)
+                    self.state.current_row = row
+                    self.state.current_stitch = stitch
+                    self:saveState()
+                    self:refreshTrackedImage()
+                end },
+            },
+        },
+    }
+    UIManager:show(dialog)
+end
+
+function CapturedChartViewer:chooseCellSymbol(row, stitch)
+    local Recognizer = require("pdf_symbol_recognizer")
+    local rows, current = {}, {}
+    local dialog
+    for _, entry in ipairs(Recognizer.catalog()) do
+        table.insert(current, {
+            text = entry.symbol .. " " .. entry.name,
+            callback = function()
+                self.state.cell_overrides[tostring(row) .. ":" .. tostring(stitch)] = entry.id
+                self:saveState()
+                UIManager:close(dialog)
+                self:showCellExplanation(row, stitch, "unknown", 1)
+            end,
+        })
+        if #current == 2 then
+            rows[#rows + 1] = current
+            current = {}
+        end
+    end
+    if #current > 0 then rows[#rows + 1] = current end
+    dialog = ButtonDialog:new{
+        title = T(_("Assign symbol · Row %1 · Stitch %2"), row, stitch),
+        buttons = rows,
+    }
+    UIManager:show(dialog)
+end
+
+-- A stationary long-press opens the cell explanation. A hold that moves
+-- continues to use ImageViewer's normal pan gesture, so zoom/pan stays intact.
+function CapturedChartViewer:onHold(_, ges)
+    self._panning = true
+    self._pan_relative_x = ges.pos.x
+    self._pan_relative_y = ges.pos.y
+    self._hold_start_pos = { x = ges.pos.x, y = ges.pos.y }
+    return true
+end
+
+function CapturedChartViewer:onHoldRelease(_, ges)
+    local start = self._hold_start_pos
+    self._hold_start_pos = nil
+    if start then
+        local dx, dy = ges.pos.x - start.x, ges.pos.y - start.y
+        if math.abs(dx) < self.pan_threshold and math.abs(dy) < self.pan_threshold then
+            self._panning = false
+            local dimen = self._image_wg and self._image_wg.dimen
+            if dimen and dimen.w > 0 and dimen.h > 0
+                and ges.pos.x >= dimen.x and ges.pos.x <= dimen.x + dimen.w
+                and ges.pos.y >= dimen.y and ges.pos.y <= dimen.y + dimen.h then
+                local px = (ges.pos.x - dimen.x) / dimen.w
+                local py = (ges.pos.y - dimen.y) / dimen.h
+                local grid_rows = self.detection.grid_rows or 0
+                local grid_cols = self.detection.grid_columns or 0
+                if grid_rows > 0 and grid_cols > 0 then
+                    local row = clamp(math.floor((1 - py) * grid_rows) + 1, 1, grid_rows)
+                    local stitch = clamp(math.floor((1 - px) * grid_cols) + 1, 1, grid_cols)
+                    local cell_row = grid_rows - row + 1
+                    local cell_col = grid_cols - stitch + 1
+                    local cell = self.detection.symbol_cells
+                        and self.detection.symbol_cells[cell_row]
+                        and self.detection.symbol_cells[cell_row][cell_col]
+                    local key = tostring(row) .. ":" .. tostring(stitch)
+                    local override = self.state.cell_overrides[key]
+                    if override then
+                        self:showCellExplanation(row, stitch, "unknown", 1)
+                    elseif cell then
+                        self:showCellExplanation(row, stitch, cell.kind, cell.confidence)
+                    else
+                        self:showCellExplanation(row, stitch, "unknown", 0)
+                    end
+                    return true
+                end
+            end
+            self.dithered = true
+            UIManager:setDirty(nil, "full", nil, true)
+            return true
+        end
+    end
+    self._panning = true
+    self._pan_relative_x = start and start.x or ges.pos.x
+    self._pan_relative_y = start and start.y or ges.pos.y
+    self._pan_relative_x = ges.pos.x - self._pan_relative_x
+    self._pan_relative_y = ges.pos.y - self._pan_relative_y
+    if math.abs(self._pan_relative_x) >= self.pan_threshold
+        or math.abs(self._pan_relative_y) >= self.pan_threshold then
+        self:panBy(-self._pan_relative_x, -self._pan_relative_y)
+    end
+    self._panning = false
+    return true
 end
 
 function CapturedChartViewer:editLegend()
