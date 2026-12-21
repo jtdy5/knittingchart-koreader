@@ -516,7 +516,7 @@ function CapturedChartViewer:viewExtractedKey()
     }
     local viewer = TextViewer:new{
         title = _("Pattern key"),
-        text = table.concat(lines, "\\n"),
+        text = table.concat(lines, "\n"),
         text_type = "general",
         alignment = "left",
         add_default_buttons = true,
