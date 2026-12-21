@@ -59,7 +59,7 @@ local function extract_pdf_page_text(document, page)
         end
     end
     walk(data, 0)
-    return table.concat(chunks, "\\n")
+    return table.concat(chunks, "\n")
 end
 
 
