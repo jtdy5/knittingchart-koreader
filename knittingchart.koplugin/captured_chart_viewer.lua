@@ -488,10 +488,16 @@ function CapturedChartViewer:viewLegend()
     end
     if #current > 0 then rows[#rows + 1] = current end
     rows[#rows + 1] = {
-        { text = _("View recognised PDF key text"), callback = function()
+        { text = _("Show selected symbol key"), callback = function()
+            UIManager:close(dialog)
+            self:viewSelectedSymbols()
+        end },
+        { text = _("View PDF key text"), callback = function()
             UIManager:close(dialog)
             self:viewExtractedKey()
         end },
+    }
+    rows[#rows + 1] = {
         { text = _("Edit pattern key"), callback = function()
             UIManager:close(dialog)
             self:editLegend()
@@ -502,6 +508,27 @@ function CapturedChartViewer:viewLegend()
         buttons = rows,
     }
     UIManager:show(dialog)
+end
+
+function CapturedChartViewer:viewSelectedSymbols()
+    local Recognizer = require("pdf_symbol_recognizer")
+    local lines = { _("Selected knitting symbols"), "" }
+    local count = 0
+    for _, entry in ipairs(Recognizer.catalog()) do
+        if self.state.selected_symbols[entry.id] ~= false then
+            table.insert(lines, entry.symbol .. "  " .. entry.name)
+            count = count + 1
+        end
+    end
+    if count == 0 then table.insert(lines, _("No symbols selected.")) end
+    local viewer = TextViewer:new{
+        title = _("Selected stitch key"),
+        text = table.concat(lines, "\n"),
+        text_type = "general",
+        alignment = "left",
+        add_default_buttons = true,
+    }
+    UIManager:show(viewer)
 end
 
 function CapturedChartViewer:viewExtractedKey()
