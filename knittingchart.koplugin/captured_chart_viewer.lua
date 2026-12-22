@@ -264,6 +264,14 @@ function CapturedChartViewer:replaceToolbar()
     }
 end
 
+function CapturedChartViewer:_clean_image_wg()
+    ImageViewer._clean_image_wg(self)
+    if self.legend_panel then
+        self.legend_panel:free()
+        self.legend_panel = nil
+    end
+end
+
 -- When enabled, reserve a narrow right-hand column for the captured PDF key
 -- (or a scrollable symbol catalogue when no screenshot key is available).
 function CapturedChartViewer:_new_image_wg()
