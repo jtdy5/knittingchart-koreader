@@ -32,6 +32,7 @@ end
 function ChartState.default_state(model)
     return {
         selected_row = model.row_numbers[1],
+        selected_stitch = model.cols,
         invert_parity = "off",
         invert_chart = false,
         done_rows = {},
@@ -46,6 +47,7 @@ function ChartState.load(chart_id, model)
     local settings = LuaSettings:open(path)
     local state = {
         selected_row = settings:readSetting("selected_row") or model.row_numbers[1],
+        selected_stitch = settings:readSetting("selected_stitch") or model.cols,
         invert_parity = settings:readSetting("invert_parity") or "off",
         invert_chart = settings:isTrue("invert_chart"),
         done_rows = settings:readSetting("done_rows") or {},
@@ -57,6 +59,9 @@ function ChartState.load(chart_id, model)
     if state.invert_parity ~= "even" and state.invert_parity ~= "odd" then
         state.invert_parity = "off"
     end
+    state.selected_stitch = tonumber(state.selected_stitch) or model.cols
+    if state.selected_stitch < 1 then state.selected_stitch = 1 end
+    if state.selected_stitch > model.cols then state.selected_stitch = model.cols end
     local row_ok = false
     for i = 1, #model.row_numbers do
         if model.row_numbers[i] == state.selected_row then
@@ -73,6 +78,7 @@ end
 function ChartState.save(chart_id, state)
     local settings = LuaSettings:open(state_path(chart_id))
     settings:saveSetting("selected_row", state.selected_row)
+    settings:saveSetting("selected_stitch", state.selected_stitch or 1)
     settings:saveSetting("invert_parity", state.invert_parity)
     settings:saveSetting("invert_chart", state.invert_chart)
     settings:saveSetting("done_rows", state.done_rows or {})
