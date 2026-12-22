@@ -23,6 +23,12 @@ python -m knittingchart convert pattern.pdf -o pattern.kchart --format kchart
 
 Copy the `.kchart` file to the device over USB.
 
+## Chart tracking and knitting symbol reference
+
+- The viewer tracks both the active row and the selected stitch. Tap a chart cell to set the current position, or use the previous/next stitch controls.
+- The optional side legend provides a compact reference catalogue of common JIS knitting symbols and their meanings. It is opened from **Menu → Show knitting legend beside chart**.
+- The symbol catalogue is based on [marnen/knitting_symbols](https://github.com/marnen/knitting_symbols), used under its MIT licence. The source project provides SVG artwork; this plugin's compact legend currently presents readable symbol labels and definitions because KOReader's chart data currently stores filled/empty cells rather than per-cell symbol identifiers.
+
 ## Development
 
 ```bash
