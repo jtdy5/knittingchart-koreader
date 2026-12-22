@@ -6,6 +6,7 @@ ambiguous cells for review instead of guessing a knitting instruction.
 Pattern-specific legends always take precedence over geometric guesses.
 ]]
 local Recognizer = {}
+local StitchSymbols = require("stitch_symbols")
 
 local CATALOG = {
     { id="knit", symbol="□", name="Knit on RS / purl on WS", group="Basic" },
@@ -118,11 +119,24 @@ function Recognizer.labels()
 end
 
 function Recognizer.catalog()
-    return CATALOG
+    local combined = {}
+    for _, entry in ipairs(CATALOG) do
+        table.insert(combined, entry)
+    end
+    for i, entry in ipairs(StitchSymbols.entries) do
+        table.insert(combined, {
+            id = "jis_" .. tostring(i),
+            symbol = entry.symbol,
+            name = entry.name,
+            definition = entry.definition,
+            group = "JIS reference",
+        })
+    end
+    return combined
 end
 
 function Recognizer.getCatalogEntry(id)
-    for _, entry in ipairs(CATALOG) do
+    for _, entry in ipairs(Recognizer.catalog()) do
         if entry.id == id then return entry end
     end
 end
