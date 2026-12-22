@@ -24,6 +24,7 @@ local T = require("ffi/util").template
 
 local ChartModel = require("chart_model")
 local ChartState = require("chart_state")
+local StitchSymbols = require("stitch_symbols")
 
 local Screen = Device.screen
 local time = require("ui/time")
@@ -212,6 +213,21 @@ function ChartCanvas:draw_highlight(bb, sel)
     bb:paintRect(w - border, y, border, cell, ACTIVE_DARK)
 end
 
+function ChartCanvas:draw_stitch_highlight(bb, sel)
+    local stitch = tonumber(self.state.selected_stitch) or self.model.cols
+    if stitch < 1 or stitch > self.model.cols then
+        return
+    end
+    local cell = self.model.cell_px
+    local x = (self.model.cols - stitch) * cell
+    local y = self:row_y(sel)
+    local border = math.max(2, math.floor(cell / 8))
+    bb:paintRect(x, y, cell, border, ACTIVE_DARK)
+    bb:paintRect(x, y + cell - border, cell, border, ACTIVE_DARK)
+    bb:paintRect(x, y, border, cell, ACTIVE_DARK)
+    bb:paintRect(x + cell - border, y, border, cell, ACTIVE_DARK)
+end
+
 function ChartCanvas:draw_grid_lines(bb)
     local model = self.model
     local cell = model.cell_px
@@ -251,6 +267,7 @@ function ChartCanvas:full_draw()
     end
     self:draw_grid_lines(self._bb)
     self:draw_highlight(self._bb, sel)
+    self:draw_stitch_highlight(self._bb, sel)
     self.last_sel = sel
 end
 
@@ -271,6 +288,7 @@ function ChartCanvas:redraw_row(ri)
     self:paint_row_to_bb(self._bb, ri, ri == sel)
     self:draw_grid_lines(self._bb)
     self:draw_highlight(self._bb, sel)
+    self:draw_stitch_highlight(self._bb, sel)
 end
 
 function ChartCanvas:paintTo(bb, x, y)
@@ -285,6 +303,7 @@ local ChartViewer = InputContainer:extend{
     model = nil,
     state = nil,
     tap_lock = 0,
+    legend_visible = false,
 }
 
 function ChartViewer:init()
@@ -318,9 +337,13 @@ function ChartViewer:guard_tap(fn)
 end
 
 function ChartViewer:build_ui()
-    local toolbar_h = Screen:scaleBySize(120)
+    local toolbar_h = Screen:scaleBySize(150)
     local status_h = Screen:scaleBySize(36)
-    local chart_w = self.dimen.w
+    local legend_width = self.legend_visible and math.min(
+        Screen:scaleBySize(250),
+        math.floor(self.dimen.w * 0.34)
+    ) or 0
+    local chart_w = self.dimen.w - legend_width
 
     self.title_bar = TitleBar:new{
         width = self.dimen.w,
@@ -339,9 +362,7 @@ function ChartViewer:build_ui()
         scroll_h = Screen:scaleBySize(100)
     end
 
-    local cols = self.model.cols
-    self.model.cell_px = compute_cell_px(cols, chart_w)
-
+    self.model.cell_px = compute_cell_px(self.model.cols, chart_w)
     self.chart_canvas = ChartCanvas:new{
         model = self.model,
         state = self.state,
@@ -378,12 +399,13 @@ function ChartViewer:build_ui()
         max_width = self.dimen.w - 2 * Size.padding.default,
     }
 
-    local btn_w = math.floor(chart_w / 3) - Size.padding.default
-    local mk_btn = function(text, cb)
+    local row_btn_w = math.floor(chart_w / 3) - Size.padding.default
+    local stitch_btn_w = math.floor(chart_w / 2) - Size.padding.default
+    local mk_btn = function(text, cb, width)
         return Button:new{
             text = text,
             callback = self:guard_tap(cb),
-            width = btn_w,
+            width = width,
             bordersize = Size.border.thin,
             show_parent = self,
         }
@@ -391,13 +413,19 @@ function ChartViewer:build_ui()
 
     self.prev_btn = mk_btn(_("PREV ROW"), function()
         self:step_row(-1)
-    end)
+    end, row_btn_w)
     self.next_btn = mk_btn(_("NEXT ROW"), function()
         self:step_row(1)
-    end)
+    end, row_btn_w)
     self.menu_btn = mk_btn(_("Menu"), function()
         self:show_menu()
-    end)
+    end, row_btn_w)
+    self.prev_stitch_btn = mk_btn(_("PREV STITCH"), function()
+        self:step_stitch(-1)
+    end, stitch_btn_w)
+    self.next_stitch_btn = mk_btn(_("NEXT STITCH"), function()
+        self:step_stitch(1)
+    end, stitch_btn_w)
 
     local nav = HorizontalGroup:new{
         align = "center",
@@ -405,6 +433,45 @@ function ChartViewer:build_ui()
         self.menu_btn,
         self.next_btn,
     }
+    local stitch_nav = HorizontalGroup:new{
+        align = "center",
+        self.prev_stitch_btn,
+        self.next_stitch_btn,
+    }
+
+    local chart_area = self.scroll
+    if self.legend_visible then
+        local legend_widgets = {}
+        for _, entry in ipairs(StitchSymbols.entries) do
+            table.insert(legend_widgets, TextWidget:new{
+                text = entry.symbol .. "  " .. entry.name .. "\n" .. entry.definition,
+                face = Font:getFace("smallinfofont"),
+                max_width = legend_width - 2 * Size.padding.default,
+            })
+        end
+        self.legend_scroll = ScrollableContainer:new{
+            dimen = Geom:new{
+                w = legend_width,
+                h = scroll_h,
+            },
+            show_parent = self,
+            VerticalGroup:new{
+                align = "left",
+                unpack(legend_widgets),
+            },
+        }
+        self.legend_panel = FrameContainer:new{
+            width = legend_width,
+            height = scroll_h,
+            background = Blitbuffer.COLOR_LIGHT_GRAY,
+            self.legend_scroll,
+        }
+        chart_area = HorizontalGroup:new{
+            align = "left",
+            self.scroll,
+            self.legend_panel,
+        }
+    end
 
     self[1] = FrameContainer:new{
         width = self.dimen.w,
@@ -414,12 +481,16 @@ function ChartViewer:build_ui()
             align = "left",
             self.title_bar,
             self.status_text,
-            self.scroll,
+            chart_area,
             FrameContainer:new{
-                width = chart_w,
+                width = self.dimen.w,
                 height = toolbar_h,
                 background = Blitbuffer.COLOR_LIGHT_GRAY,
-                nav,
+                VerticalGroup:new{
+                    align = "center",
+                    nav,
+                    stitch_nav,
+                },
             },
         },
     }
@@ -427,9 +498,10 @@ end
 
 --- Done-column taps: registerTouchZones (do not add nested tables to scroll.ges_events).
 function ChartViewer:install_done_tap_zone()
-    if not Device:isTouchDevice() then
+    if self.done_tap_zone_installed or not Device:isTouchDevice() then
         return
     end
+    self.done_tap_zone_installed = true
     local viewer = self
     self:registerTouchZones({
         {
@@ -518,24 +590,37 @@ function ChartViewer:handle_done_column_tap(ges)
     if not cx then
         return false
     end
-    local stitch_w = self.chart_canvas.stitch_w
-    local done_w = self.chart_canvas.done_col_w
-    if cx < stitch_w or cx >= stitch_w + done_w then
-        return false
-    end
     local ri = self:row_index_from_canvas_y(cy)
     if ri < 0 then
         return false
     end
+    local stitch_w = self.chart_canvas.stitch_w
+    local done_w = self.chart_canvas.done_col_w
     self:guard_tap(function()
-        self:toggle_row_done_at(ri)
+        if cx >= stitch_w and cx < stitch_w + done_w then
+            self:toggle_row_done_at(ri)
+            return
+        end
+        if cx >= 0 and cx < stitch_w then
+            local col = math.floor(cx / self.model.cell_px)
+            self.state.selected_row = self.model.row_numbers[ri + 1]
+            self.state.selected_stitch = self.model.cols - col
+            self:refresh_chart(false)
+        end
     end)()
     return true
 end
 
 function ChartViewer:update_status()
     local last = self.model.row_numbers[#self.model.row_numbers]
-    self.status_text:setText(T(_("Row %1 of %2"), self.state.selected_row, last))
+    local stitch = tonumber(self.state.selected_stitch) or self.model.cols
+    self.status_text:setText(T(
+        _("Row %1 of %2  |  Stitch %3 of %4"),
+        self.state.selected_row,
+        last,
+        stitch,
+        self.model.cols
+    ))
     UIManager:setDirty(self, "partial")
 end
 
@@ -556,6 +641,7 @@ function ChartViewer:update_selection_highlight()
     self.chart_canvas:paint_row_to_bb(self.chart_canvas._bb, sel, true)
     self.chart_canvas:draw_grid_lines(self.chart_canvas._bb)
     self.chart_canvas:draw_highlight(self.chart_canvas._bb, sel)
+    self.chart_canvas:draw_stitch_highlight(self.chart_canvas._bb, sel)
     self.chart_canvas.last_sel = sel
 end
 
@@ -582,6 +668,35 @@ function ChartViewer:step_row(delta)
     end
     self.state.selected_row = self.model.row_numbers[idx + 1]
     self:refresh_chart(false)
+end
+
+function ChartViewer:step_stitch(delta)
+    local stitch = tonumber(self.state.selected_stitch) or self.model.cols
+    stitch = stitch + delta
+    if stitch < 1 then stitch = 1 end
+    if stitch > self.model.cols then stitch = self.model.cols end
+    self.state.selected_stitch = stitch
+    self:update_selection_highlight()
+    self:update_status()
+    self:persist()
+    UIManager:setDirty(self, "partial")
+end
+
+function ChartViewer:toggle_legend()
+    if self.scroll then
+        self.scroll:onCloseWidget()
+    end
+    if self.legend_scroll then
+        self.legend_scroll:onCloseWidget()
+    end
+    if self.chart_canvas then
+        self.chart_canvas:free_buffer()
+    end
+    self.legend_visible = not self.legend_visible
+    self:build_ui()
+    self:update_status()
+    self:scroll_to_row()
+    UIManager:setDirty(self, "full")
 end
 
 function ChartViewer:set_row_full()
@@ -668,6 +783,16 @@ function ChartViewer:show_menu()
                         close_and(function()
                             local ri = self.model:row_index_for_number(self.state.selected_row)
                             self:toggle_row_done_at(ri)
+                        end)
+                    end,
+                },
+            },
+            {
+                {
+                    text = self.legend_visible and _("Hide knitting legend") or _("Show knitting legend beside chart"),
+                    callback = function()
+                        close_and(function()
+                            self:toggle_legend()
                         end)
                     end,
                 },
