@@ -21,7 +21,8 @@ You do not need a separate Python converter to capture an embedded chart image.
 - **Mark row done:** Mark the current row complete and automatically advance to the next row. Tap again on a completed row to undo it.
 - **Rows:** Set the chart's total row count. The plugin suggests a count when it can identify horizontal grid lines.
 - **Manual legend screenshot:** Automatic PDF legend detection has been removed because many stitch symbols are vector drawings rather than searchable text. Navigate to the PDF legend and choose **Capture legend area → Quick Look** from the reader menu. Tap the top-left and bottom-right corners of the complete legend; the selected PDF area, including vector-drawn stitch symbols, opens immediately in a zoomable image viewer. The captured key is also saved for that book and can be shown in a compact draggable window over the knitting chart using its **Legend** button.
-- **Compact:** Hide the title/caption and large toolbar, leaving a slim row with Previous, row status, Next and Legend. Time and battery percentage are shown in a smaller, low-profile status strip with a compact Reader menu shortcut. Swipe down from the top edge to open KOReader's Reader menu over the chart without closing it.
+- **Compact:** Hide the title/caption and large toolbar, leaving a slim row with row and stitch navigation, combined row/stitch status, and a Legend shortcut. Time and battery percentage are shown in a smaller, low-profile status strip with a compact Reader menu shortcut. Swipe down from the top edge to open KOReader's Reader menu over the chart without closing it.
+- **Side-by-side legend:** From **Symbols**, choose **Show legend beside chart** to reserve a narrow panel beside the chart. It displays the manually captured PDF key image when available, or a scrollable reference catalogue with symbol labels and definitions. The panel can be hidden again from the same menu.
 - **Borders:** Fine-tune the left, right, top and bottom crop edges, or reset to the automatically detected borders.
 - **Progress:** The current row, total rows and completed-row count are saved separately for each captured chart and restored when you capture the same chart again.
 
@@ -64,9 +65,13 @@ MIT — see LICENSE.
 
 ### PDF symbol reference
 
-The built-in knitting symbol checklist and stitch descriptions are based on the
+The built-in knitting symbol checklist and stitch descriptions include the
 Craft Yarn Council's *Knit Chart Symbols* standard:
 https://www.craftyarncouncil.com/standards/knit-chart-symbols
+
+The additional Japanese/JIS symbol reference catalogue follows
+[marnen/knitting_symbols](https://github.com/marnen/knitting_symbols) and its
+MIT licence (Copyright (c) 2017 Marnen Laibow-Koser).
 
 Source: Craft Yarn Council, www.YarnStandards.com. Pattern-specific chart keys
 take precedence because publishers may use project-specific symbol variations.
