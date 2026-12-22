@@ -5,6 +5,6 @@ return {
         "View knitting charts from .kchart files or simplified HTML exports."
     ),
     author = "knittingchart-koreader contributors",
-    version = "0.1.0",
+    version = "0.2.0",
     url = "https://github.com/mikkvais/knittingchart-koreader",
 }
