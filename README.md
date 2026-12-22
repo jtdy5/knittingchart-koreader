@@ -27,7 +27,7 @@ Copy the `.kchart` file to the device over USB.
 
 - The viewer tracks both the active row and the selected stitch. Tap a chart cell to set the current position, or use the previous/next stitch controls.
 - The optional side legend provides a compact reference catalogue of common JIS knitting symbols and their meanings. It is opened from **Menu → Show knitting legend beside chart**.
-- The symbol catalogue is based on [marnen/knitting_symbols](https://github.com/marnen/knitting_symbols), used under its MIT licence. The source project provides SVG artwork; this plugin's compact legend currently presents readable symbol labels and definitions because KOReader's chart data currently stores filled/empty cells rather than per-cell symbol identifiers.
+- The symbol catalogue follows the entries and terminology in [marnen/knitting_symbols](https://github.com/marnen/knitting_symbols), used under its MIT licence. The side panel currently presents compact text symbol labels and definitions. The converter's chart data stores filled/empty cells rather than per-cell symbol identifiers, so the legend is a reference key and does not claim to identify each symbol in the source PDF automatically.
 
 ## Development
 
