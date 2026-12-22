@@ -6,6 +6,12 @@ adjustment on top of KOReader's normal image zoom/pan controls.
 ]]
 
 local ImageViewer = require("ui/widget/imageviewer")
+local ImageWidget = require("ui/widget/imagewidget")
+local ScrollableContainer = require("ui/widget/container/scrollablecontainer")
+local TextWidget = require("ui/widget/textwidget")
+local Font = require("ui/font")
+local FrameContainer = require("ui/widget/container/framecontainer")
+local HorizontalGroup = require("ui/widget/horizontalgroup")
 local Device = require("device")
 local Screen = Device.screen
 local Blitbuffer = require("ffi/blitbuffer")
@@ -35,6 +41,7 @@ local CapturedChartViewer = ImageViewer:extend{
     state = nil,
     compact_mode = false,
     reader_ui = nil,
+    legend_image_path = nil,
 }
 
 local function copy_rect(rect)
@@ -143,7 +150,7 @@ function CapturedChartViewer:replaceToolbar()
     }
 
     if self.compact_mode then
-        button_width = math.floor((self.width - 2 * self.button_padding) / 7)
+        button_width = math.floor((self.width - 2 * self.button_padding) / 9)
         buttons = {
             status_row,
             {
@@ -159,11 +166,17 @@ function CapturedChartViewer:replaceToolbar()
                     self.rotated = not self.rotated
                     self:update()
                 end),
-                standard_button("previous", _("‹"), function()
+                standard_button("previous", _("‹R"), function()
                     self:stepRow(-1)
                 end),
+                standard_button("prev_stitch", _("‹S"), function()
+                    self:stepStitch(-1)
+                end),
                 standard_button("row_status", "", function() end),
-                standard_button("next", _("›"), function()
+                standard_button("next_stitch", _("S›"), function()
+                    self:stepStitch(1)
+                end),
+                standard_button("next", _("R›"), function()
                     self:stepRow(1)
                 end),
                 standard_button("legend", _("Key"), function()
@@ -251,6 +264,110 @@ function CapturedChartViewer:replaceToolbar()
     }
 end
 
+-- When enabled, reserve a narrow right-hand column for the captured PDF key
+-- (or a scrollable symbol catalogue when no screenshot key is available).
+function CapturedChartViewer:_new_image_wg()
+    if not self.legend_visible then
+        return ImageViewer._new_image_wg(self)
+    end
+
+    local max_image_h = self.img_container_h
+    local max_image_w = self.width
+    if self.buttons_visible or self.with_title_bar then
+        max_image_h = self.img_container_h - self.image_padding * 2
+        max_image_w = self.width - self.image_padding * 2
+    end
+
+    local legend_w = math.min(
+        Screen:scaleBySize(250),
+        math.floor(max_image_w * 0.34)
+    )
+    local gap = Screen:scaleBySize(6)
+    local chart_w = math.max(Screen:scaleBySize(120), max_image_w - legend_w - gap)
+
+    local rotation_angle = 0
+    if self.rotated then
+        local rotate_clockwise
+        if Screen:getWidth() <= Screen:getHeight() then
+            rotate_clockwise = G_reader_settings:isTrue("imageviewer_rotation_portrait_invert")
+        else
+            rotate_clockwise = not G_reader_settings:isTrue("imageviewer_rotation_landscape_invert")
+        end
+        rotation_angle = rotate_clockwise and 270 or 90
+    end
+
+    self._image_wg = ImageWidget:new{
+        image = self.image,
+        image_disposable = false,
+        file_do_cache = false,
+        alpha = true,
+        width = chart_w,
+        height = max_image_h,
+        rotation_angle = rotation_angle,
+        scale_factor = self.scale_factor,
+        center_x_ratio = self._center_x_ratio,
+        center_y_ratio = self._center_y_ratio,
+    }
+
+    local legend_content
+    local legend_file = self.legend_image_path
+    local file_ok = false
+    if type(legend_file) == "string" and legend_file ~= "" then
+        local file = io.open(legend_file, "rb")
+        if file then
+            file:close()
+            file_ok = true
+        end
+    end
+    if file_ok then
+        legend_content = ImageWidget:new{
+            file = legend_file,
+            width = legend_w - Screen:scaleBySize(8),
+            height = max_image_h - Screen:scaleBySize(8),
+            scale_factor = 0,
+            alpha = true,
+        }
+    else
+        local Recognizer = require("pdf_symbol_recognizer")
+        local lines = { _("Knitting symbol reference"), "" }
+        for _, entry in ipairs(Recognizer.catalog()) do
+            if self.state.selected_symbols[entry.id] ~= false then
+                table.insert(lines, entry.symbol .. "  " .. entry.name)
+                if entry.definition and entry.definition ~= "" then
+                    table.insert(lines, "    " .. entry.definition)
+                end
+            end
+        end
+        local legend_text = TextWidget:new{
+            text = table.concat(lines, "\n"),
+            face = Font:getFace("smallinfofont"),
+            max_width = legend_w - Screen:scaleBySize(12),
+        }
+        legend_content = ScrollableContainer:new{
+            dimen = Geom:new{ w = legend_w - Screen:scaleBySize(4), h = max_image_h - Screen:scaleBySize(4) },
+            show_parent = self,
+            legend_text,
+        }
+    end
+
+    self.legend_panel = FrameContainer:new{
+        width = legend_w,
+        height = max_image_h,
+        padding = Screen:scaleBySize(4),
+        bordersize = Screen:scaleBySize(1),
+        background = Blitbuffer.COLOR_LIGHT_GRAY,
+        legend_content,
+    }
+    self.image_container = CenterContainer:new{
+        dimen = Geom:new{ w = self.width, h = self.img_container_h },
+        HorizontalGroup:new{
+            align = "center",
+            self._image_wg,
+            self.legend_panel,
+        },
+    }
+end
+
 function CapturedChartViewer:openReaderMenu()
     if self.reader_ui and self.reader_ui.menu
         and self.reader_ui.menu.onPressMenu then
@@ -318,7 +435,9 @@ function CapturedChartViewer:updateRowStatus()
     if status then
         local label
         if self.compact_mode then
-            label = T(_("%1/%2"), self.state.current_row, self.state.total_rows)
+            label = T(_("R%1/%2 S%3/%4"),
+                self.state.current_row, self.state.total_rows,
+                self.state.current_stitch or 1, self.state.total_stitches or 1)
         else
             label = T(_("R%1/%2 · S%3/%4 · Rep %5/%6"),
                 self.state.current_row, self.state.total_rows,
@@ -469,6 +588,17 @@ function CapturedChartViewer:viewLegend()
     local rows = {}
     local current = {}
     local dialog
+    rows[#rows + 1] = {
+        {
+            text = self.legend_visible and _("Hide legend beside chart") or _("Show legend beside chart"),
+            callback = function()
+                UIManager:close(dialog)
+                self.legend_visible = not self.legend_visible
+                self:update()
+                self:updateRowStatus()
+            end,
+        },
+    }
     for i, entry in ipairs(catalog) do
         local selected = self.state.selected_symbols[entry.id] ~= false
         local mark = selected and "✓ " or "□ "
@@ -517,6 +647,9 @@ function CapturedChartViewer:viewSelectedSymbols()
     for _, entry in ipairs(Recognizer.catalog()) do
         if self.state.selected_symbols[entry.id] ~= false then
             table.insert(lines, entry.symbol .. "  " .. entry.name)
+            if entry.definition and entry.definition ~= "" then
+                table.insert(lines, "    " .. entry.definition)
+            end
             count = count + 1
         end
     end
@@ -556,7 +689,7 @@ function CapturedChartViewer:showCellExplanation(row, stitch, kind, confidence)
     local key = tostring(row) .. ":" .. tostring(stitch)
     local override = self.state.cell_overrides[key]
     local entry = override and Recognizer.getCatalogEntry(override)
-    local description = entry and entry.name or Recognizer.describe(kind)
+    local description = entry and (entry.name .. (entry.definition and ("\n" .. entry.definition) or "")) or Recognizer.describe(kind)
     local certainty = math.floor((confidence or 0) * 100 + 0.5)
     local dialog
     dialog = ButtonDialog:new{
