@@ -1,6 +1,6 @@
 -- Reference catalogue based on marnen/knitting_symbols (MIT).
 -- The source project supplies SVG artwork; this KOReader text catalogue keeps
--- the names and operation definitions readable on devices without SVG support.
+-- the names and operation definitions readable in the compact side panel.
 local Symbols = {}
 
 Symbols.source = "https://github.com/marnen/knitting_symbols"
@@ -49,16 +49,10 @@ Symbols.entries = {
     { symbol = "P2tog", name = "Decrease right, purled", definition = "Purl two stitches together." },
     { symbol = "Dip P", name = "Dip stitch, purled", definition = "A dip stitch worked on the purl side." },
     { symbol = "Ptbl", name = "Twisted purl", definition = "Purl through the back loop." },
-    { symbol = "C↶P", name = "Cross left, purl behind", definition = "Cross stitches with a purl stitch behind." },
-    { symbol = "C↷P", name = "Cross right, purl behind", definition = "Cross stitches with a purl stitch behind." },
     { symbol = "T↶", name = "Twist left", definition = "Twist stitches to the left." },
     { symbol = "T↷", name = "Twist right", definition = "Twist stitches to the right." },
     { symbol = "T↶P", name = "Twist left, purl behind", definition = "Twist stitches left with a purl stitch behind." },
     { symbol = "T↷P", name = "Twist right, purl behind", definition = "Twist stitches right with a purl stitch behind." },
-    { symbol = "2/1L", name = "Two over one left", definition = "Cable two stitches over one to the left." },
-    { symbol = "2/1R", name = "Two over one right", definition = "Cable two stitches over one to the right." },
-    { symbol = "2/2L", name = "Two over two left", definition = "Cable two stitches over two to the left." },
-    { symbol = "2/2R", name = "Two over two right", definition = "Cable two stitches over two to the right." },
     { symbol = "C↶P", name = "Cross right to left, purl behind", definition = "Cross stitches right to left with a purl stitch behind." },
     { symbol = "C↷P", name = "Cross left to right, purl behind", definition = "Cross stitches left to right with a purl stitch behind." },
     { symbol = "TwL", name = "Twist left", definition = "Twist stitches to the left." },
